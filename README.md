@@ -11,9 +11,10 @@ scan.
 
 ## Current state
 
-Week 1 of 4. The database schema, the seed data and the app skeleton are in
-place. Booking, the QR ticket page, check-in and the organiser dashboard follow
-in weeks 2 to 4, in the order laid out in the project plan.
+End of week 1. The database schema, the seed data, the app skeleton and
+accounts are in place: registration, sign-in and sign-out work against the
+seeded users. Booking, the QR ticket page, check-in and the organiser dashboard
+follow in weeks 2 to 4, in the order laid out in the project plan.
 
 ## Stack
 
@@ -41,8 +42,11 @@ npm run dev           # http://localhost:3000
 `npm run db:reset -- --force` wipes the database, re-applies the migration and
 re-seeds it in one go, which is the fastest way back to a known state.
 
-`.env` is committed on purpose. It contains only the local SQLite path and no
-secrets, so there is no env file to create before the first run.
+`.env` is committed on purpose so there is nothing to create before the first
+run. It holds the local SQLite path and a clearly labelled development session
+secret. Deploying anywhere real means replacing `SESSION_SECRET` with your own
+32+ character random string; the code refuses to start in production without
+one.
 
 ## Test logins
 
@@ -56,9 +60,29 @@ All seeded accounts use the password `Password123!`.
 | attendee@example.com   | attendee  | Thandi Mokoena |
 | attendee2@example.com  | attendee  | Karabo Nkosi   |
 
-Sign-in itself lands in week 1 to 2. Until then the accounts exist so the seed
-data matches the schema and the roles can be exercised as soon as the forms are
-built.
+Sign-in works at `/signin`. Sessions are a signed, http-only cookie that lasts
+seven days, and the account is re-read from the database on every request, so
+deleting a user ends their session at once rather than when the cookie expires.
+Passwords are checked with bcrypt at cost 12.
+
+Registration at `/register` always creates an attendee. The role is set on the
+server and never read from the form, so nobody can post `role=admin` and promote
+themselves. Organiser and admin accounts exist only through the seed script.
+
+### What the server checks
+
+Every rule below runs in the server action, not in the browser, so turning off
+JavaScript or editing the DOM changes nothing:
+
+| Field    | Rule                                                        |
+| -------- | ----------------------------------------------------------- |
+| Name     | 2 to 80 characters after trimming                           |
+| Email    | Valid shape, lowercased, unique across accounts             |
+| Password | 10 to 72 characters, at least one letter and one number     |
+| Sign-in  | One message for a wrong email and a wrong password alike    |
+
+The last row is BR-14 in the plan: a failed sign-in never says which field was
+wrong, so the form cannot be used to discover which addresses have accounts.
 
 There are two organisers on purpose. Rule BR-12 says an organiser only reaches
 their own events, and that is hard to demonstrate with one of them.
