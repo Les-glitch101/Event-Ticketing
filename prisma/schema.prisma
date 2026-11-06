@@ -1,0 +1,100 @@
+// Event Ticketing with QR Check-in
+// Five tables, matching the database design in the project plan.
+// SQLite has no enum type, so the allowed values for role, status and result
+// are enforced in application code and documented in the README.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         String   @default("attendee")
+  createdAt    DateTime @default(now())
+
+  organisedEvents Event[]   @relation("EventOrganiser")
+  tickets         Ticket[]  @relation("TicketAttendee")
+  scannedTickets  Ticket[]  @relation("TicketCheckedInBy")
+  checkIns        CheckIn[]
+
+  @@map("users")
+}
+
+model Event {
+  id          String   @id @default(cuid())
+  organiserId String
+  title       String
+  venue       String
+  description String?
+  startsAt    DateTime
+  endsAt      DateTime
+  capacity    Int
+  status      String   @default("draft")
+  createdAt   DateTime @default(now())
+
+  organiser   User         @relation("EventOrganiser", fields: [organiserId], references: [id], onDelete: Restrict)
+  ticketTypes TicketType[]
+  tickets     Ticket[]
+
+  @@index([organiserId])
+  @@index([status, startsAt])
+  @@map("events")
+}
+
+model TicketType {
+  id         String @id @default(cuid())
+  eventId    String
+  name       String
+  priceCents Int
+  quantity   Int
+
+  event   Event    @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  tickets Ticket[]
+
+  @@unique([eventId, name])
+  @@map("ticket_types")
+}
+
+model Ticket {
+  id            String    @id @default(cuid())
+  eventId       String
+  ticketTypeId  String
+  attendeeId    String
+  code          String    @unique
+  status        String    @default("valid")
+  issuedAt      DateTime  @default(now())
+  checkedInAt   DateTime?
+  checkedInById String?
+
+  event       Event     @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  ticketType  TicketType @relation(fields: [ticketTypeId], references: [id], onDelete: Restrict)
+  attendee    User      @relation("TicketAttendee", fields: [attendeeId], references: [id], onDelete: Restrict)
+  checkedInBy User?     @relation("TicketCheckedInBy", fields: [checkedInById], references: [id], onDelete: Restrict)
+  checkIns    CheckIn[]
+
+  @@index([eventId, status])
+  @@index([attendeeId])
+  @@map("tickets")
+}
+
+model CheckIn {
+  id          String   @id @default(cuid())
+  ticketId    String
+  scannedById String
+  scannedAt   DateTime @default(now())
+  result      String
+
+  ticket    Ticket @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  scannedBy User   @relation(fields: [scannedById], references: [id], onDelete: Restrict)
+
+  @@index([ticketId])
+  @@map("check_ins")
+}
