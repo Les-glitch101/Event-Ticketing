@@ -1,0 +1,24 @@
+# dependencies
+node_modules/
+
+# next build output
+.next/
+out/
+*.tsbuildinfo
+
+# database files; the schema and migrations are the source of truth
+*.db
+*.db-journal
+prisma/dev.db
+prisma/dev.db-journal
+
+# env files with secrets. .env itself only holds the local database path
+.env*.local
+.env.production
+
+# os and editor noise
+.DS_Store
+Thumbs.db
+
+# chat attachments imported into the workspace
+.cloud-attachments/
