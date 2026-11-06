@@ -89,9 +89,9 @@ their own events, and that is hard to demonstrate with one of them.
 
 ## Database
 
-Five tables: `users`, `events`, `ticket_types`, `tickets` and `check_ins`. The
-entity relationship diagram and the reasoning behind each constraint are in the
-project plan (`docs/02-project-plan.md`, section "Database design").
+Five tables: `users`, `events`, `ticket_types`, `tickets` and `check_ins`.The entity relationship diagram and the reasoning behind each constraint are in
+the project plan (`docs/Mokone_20240514_Project7_ProjectPlan.docx`, section
+"Database design").
 
 Two things worth knowing before reading the schema:
 
@@ -143,7 +143,6 @@ final submission, otherwise the link in the selection form returns a 404.
 | File                                             | What it is                        |
 | ------------------------------------------------ | --------------------------------- |
 | `docs/Mokone_20240514_Project7_SelectionForm.docx` | Deliverable 1, project selection  |
+| `docs/Mokone_20240514_Project7_SelectionForm.pdf`  | The same form exported to PDF     |
 | `docs/Mokone_20240514_Project7_ProjectPlan.docx`   | Deliverable 2, project plan       |
-| `docs/02-project-plan.md`                        | Source the plan is generated from |
-| `docs/img/`                                      | ERD and wireframes                |
-| `scripts/`                                       | Generators for the diagrams and the Word files |
+| `docs/Mokone_20240514_Project7_LogbookWeek1.docx`  | Week 1 logbook wording            |

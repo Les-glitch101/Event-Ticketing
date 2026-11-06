@@ -22,3 +22,9 @@ Thumbs.db
 
 # chat attachments imported into the workspace
 .cloud-attachments/
+
+# local document tooling and its sources, kept on this machine only
+scripts/
+docs/*.md
+docs/img/
+Individual Student Project Brief.pdf
