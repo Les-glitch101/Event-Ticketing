@@ -16,6 +16,11 @@ export async function SiteHeader() {
         <nav className="nav">
           {user ? (
             <>
+              {user.role === "organiser" || user.role === "admin" ? (
+                <Link className="btn btn-quiet" href="/organiser">
+                  My events
+                </Link>
+              ) : null}
               <span className="who">
                 {user.name}
                 <span className="tag">{user.role}</span>

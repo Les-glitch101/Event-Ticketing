@@ -6,24 +6,17 @@ import { redirect } from "next/navigation";
 import type { AuthState } from "@/lib/auth-types";
 import { prisma } from "@/lib/prisma";
 import { clearSessionCookie, setSessionCookie } from "@/lib/session";
-import { registerSchema, signInSchema } from "@/lib/validation";
+import {
+  fieldErrorsFrom,
+  registerSchema,
+  signInSchema,
+} from "@/lib/validation";
 
 const BCRYPT_COST = 12;
 
 // BR-14: a failed sign-in never says which field was wrong, so the form cannot
 // be used to find out which email addresses have accounts.
 const GENERIC_SIGN_IN_ERROR = "Email or password is incorrect.";
-
-function fieldErrorsFrom(issues: { path: PropertyKey[]; message: string }[]) {
-  const errors: Record<string, string> = {};
-  for (const issue of issues) {
-    const key = String(issue.path[0] ?? "form");
-    if (!errors[key]) {
-      errors[key] = issue.message;
-    }
-  }
-  return errors;
-}
 
 export async function registerAction(
   _previous: AuthState,

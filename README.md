@@ -11,10 +11,11 @@ scan.
 
 ## Current state
 
-End of week 1. The database schema, the seed data, the app skeleton and
-accounts are in place: registration, sign-in and sign-out work against the
-seeded users. Booking, the QR ticket page, check-in and the organiser dashboard
-follow in weeks 2 to 4, in the order laid out in the project plan.
+Week 2, day 1. The database, the seed data, accounts and the organiser side are
+in place: an organiser can create an event as a draft, add ticket types under
+the capacity rule, publish it and cancel it. The attendee side (event detail,
+booking, the QR ticket, check-in) and the dashboard follow in the rest of week 2
+and week 3, in the order laid out in the project plan.
 
 ## Stack
 
@@ -86,6 +87,37 @@ wrong, so the form cannot be used to discover which addresses have accounts.
 
 There are two organisers on purpose. Rule BR-12 says an organiser only reaches
 their own events, and that is hard to demonstrate with one of them.
+
+## Organiser screens
+
+Signed in as an organiser, `/organiser` lists only that organiser's events.
+Another organiser's event returns 404 rather than 403, so its existence is not
+leaked, and the scoping happens in the query rather than on the page.
+
+| Screen     | Path                             | What it does                                              |
+| ---------- | -------------------------------- | --------------------------------------------------------- |
+| My events  | `/organiser`                     | Every event you own, with status, seats allocated and sold |
+| New event  | `/organiser/events/new`          | Name, venue, times, capacity, description; saved as a draft |
+| Manage     | `/organiser/events/[id]`         | Ticket types, publish and cancel                          |
+| Edit       | `/organiser/events/[id]/edit`    | The same fields with the current values                   |
+
+The rules behind those screens live in `lib/events.ts`, not in the pages:
+
+- A ticket type's quantity is checked against the seats still unallocated, so
+the types can never add up to more than the capacity (BR-02). The read and the
+write happen inside one transaction.
+- A quantity cannot drop below the tickets already issued on that type, and a
+type with any tickets against it cannot be removed, cancelled ones included.
+- Publishing needs at least one ticket type and a start time in the future. The
+button stays disabled until it does, and the screen lists what is missing.
+- Cancelling keeps every row: the event becomes `cancelled` and its valid
+tickets become `cancelled` in the same transaction, so they stop working at the
+door while the history survives (BR-13).
+
+Times typed into these forms are Johannesburg time. The form converts to UTC
+with a fixed +02:00 offset instead of using the server's own time zone, so the
+same value is stored wherever the project runs. Prices are typed in rand and
+converted to whole cents, so R120.50 is stored as `12050`.
 
 ## Database
 

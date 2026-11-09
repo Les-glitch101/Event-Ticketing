@@ -1,27 +1,14 @@
+import { formatRand, formatWhen } from "@/lib/datetime";
 import { prisma } from "@/lib/prisma";
 
 // The list changes whenever someone books, so it is rendered per request
 // rather than baked at build time.
 export const dynamic = "force-dynamic";
 
-function formatRand(cents: number) {
-  return `R${(cents / 100).toFixed(0)}`;
-}
-
-function formatWhen(date: Date) {
-  return new Intl.DateTimeFormat("en-ZA", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "Africa/Johannesburg",
-  }).format(date);
-}
-
 export default async function HomePage() {
+  // US-07: published, not cancelled, and still to come, soonest first.
   const events = await prisma.event.findMany({
-    where: { status: "published" },
+    where: { status: "published", startsAt: { gt: new Date() } },
     orderBy: { startsAt: "asc" },
     include: { ticketTypes: { orderBy: { priceCents: "asc" } } },
   });

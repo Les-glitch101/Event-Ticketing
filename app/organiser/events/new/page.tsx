@@ -1,0 +1,38 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+
+import { EventForm } from "@/components/event-form";
+import { requireManager } from "@/lib/access";
+import { createEventAction } from "@/lib/actions/events";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "New event | Event Ticketing",
+};
+
+export default async function NewEventPage() {
+  await requireManager();
+
+  return (
+    <main className="page">
+      <p className="crumb">
+        <Link href="/organiser">&larr; My events</Link>
+      </p>
+
+      <h1>New event</h1>
+      <p className="lede">
+        This saves as a draft. Add ticket types on the next screen, then publish
+        when the seats add up. Nothing is visible to attendees until you do.
+      </p>
+
+      <div className="form-wrap">
+        <EventForm
+          action={createEventAction}
+          submitLabel="Create draft"
+          pendingLabel="Creating..."
+        />
+      </div>
+    </main>
+  );
+}

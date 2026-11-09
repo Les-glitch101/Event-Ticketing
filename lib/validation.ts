@@ -4,6 +4,20 @@ import { z } from "zod";
 // delivery test proves an address exists, and this project never emails anyone.
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+// Shared by the actions so a Zod refusal becomes the same shape as the form
+// fields. Only the first message per field is kept, because two messages under
+// one input is noise.
+export function fieldErrorsFrom(issues: { path: PropertyKey[]; message: string }[]) {
+  const errors: Record<string, string> = {};
+  for (const issue of issues) {
+    const key = String(issue.path[0] ?? "form");
+    if (!errors[key]) {
+      errors[key] = issue.message;
+    }
+  }
+  return errors;
+}
+
 export const registerSchema = z.object({
   name: z
     .string()
@@ -33,5 +47,68 @@ export const signInSchema = z.object({
   password: z.string().min(1, "Enter your password."),
 });
 
+// US-04. The date and time strings are checked for shape here and converted
+// from Johannesburg time in the action, because the conversion needs the
+// comparison between the two values as well.
+export const eventSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(3, "Give the event a name of at least 3 characters.")
+    .max(120, "Keep the name under 120 characters."),
+  venue: z
+    .string()
+    .trim()
+    .min(3, "Where is it happening?")
+    .max(120, "Keep the venue under 120 characters."),
+  description: z
+    .string()
+    .trim()
+    .max(2000, "Keep the description under 2000 characters.")
+    .default(""),
+  startsAt: z.string().trim().min(1, "Choose the date and time the doors open."),
+  endsAt: z.string().trim().min(1, "Choose the date and time the event ends."),
+  capacity: z.coerce
+    .number()
+    .int("Use a whole number of seats.")
+    .min(1, "An event needs at least one seat.")
+    .max(1000, "The brief caps an event at 1000 seats."),
+});
+
+// US-05. The price arrives as rand because that is what an organiser types, and
+// is converted to whole cents here so money is never a float. The pattern is
+// checked before the multiplication rather than after rounding.
+export const ticketTypeSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Give the ticket type a name, for example Standard.")
+    .max(60, "Keep the name under 60 characters."),
+  price: z
+    .string()
+    .trim()
+    .min(1, "Enter a price, or 0 for a free ticket.")
+    .transform((value) => value.replace(/^r\s*/i, "").replace(",", "."))
+    .pipe(
+      z
+        .string()
+        .regex(
+          /^\d{1,5}(\.\d{1,2})?$/,
+          "Enter rand and cents, like 120 or 120.50.",
+        ),
+    )
+    .transform((value) => {
+      const [rands, cents = ""] = value.split(".");
+      return Number(rands) * 100 + Number(cents.padEnd(2, "0"));
+    }),
+  quantity: z.coerce
+    .number()
+    .int("Use a whole number of seats.")
+    .min(1, "Set aside at least one seat.")
+    .max(1000, "The brief caps an event at 1000 seats."),
+});
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type SignInInput = z.infer<typeof signInSchema>;
+export type EventSchemaInput = z.infer<typeof eventSchema>;
+export type TicketTypeSchemaInput = z.infer<typeof ticketTypeSchema>;
