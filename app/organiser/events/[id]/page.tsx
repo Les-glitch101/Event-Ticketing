@@ -103,6 +103,15 @@ export default async function ManageEventPage({
           </Link>
         ) : null}
 
+        {event.status === "published" ? (
+          <Link
+            className="btn"
+            href={`/organiser/events/${event.id}/checkin`}
+          >
+            Check-in
+          </Link>
+        ) : null}
+
         {event.status === "draft" ? (
           <form action={publishEventAction}>
             <input type="hidden" name="eventId" value={event.id} />

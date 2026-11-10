@@ -15,9 +15,9 @@ Week 2, days 1 and 2. The database, the seed data, accounts, the organiser side
 and booking are in place: an organiser creates an event as a draft, adds ticket
 types under the capacity rule, publishes or cancels it, and a signed-in attendee
 reserves one to six tickets of a type and sees them at `/tickets`. The ticket
-page with its QR image,
-attendee cancellation, check-in and the dashboard follow in the rest of week 2
-and week 3, in the order laid out in the project plan.
+page with its QR image, attendee cancellation with the 48-hour cut-off, and the
+organiser check-in page are all in place. The camera scan, the dashboard and the
+report follow in week 4, in the order laid out in the project plan.
 
 ## Stack
 
@@ -178,6 +178,30 @@ and the ticket page. The rule lives in `lib/cancellation.ts`:
   the same ticket counts as done rather than as an error, so a double click does
   not produce a confusing message.
 
+## Check-in
+
+`/organiser/events/[id]/checkin` is the door, linked from the manage screen of a
+published event. Staff type a code; the camera comes later.
+
+- **US-15**: the code is normalised before lookup, so dashes, spaces and case do
+  not matter. Both the bare and the dashed form are tried, which also covers the
+  older seeded codes that carry no dashes.
+- **US-16**: admission is one conditional update, `updateMany` where the id
+  matches and the status is still `valid`, setting `used`, the time and the
+  scanner. Two volunteers scanning at the same moment therefore produce exactly
+  one admission, because the second update matches no rows.
+- **US-17**: a second scan says "Already used at ... by ..." and leaves the
+  ticket alone, so the first time and the first scanner survive (BR-08).
+- **US-18**: cancelled, unknown, wrong event and outside the window each get
+  their own sentence, and none of them change the ticket.
+- **US-19**: scanning opens two hours before the start and closes three hours
+  after the end, and the page prints both times whether the window is open or
+  shut.
+
+Every scan against a real ticket is written to `check_ins` with its result, the
+account and the time. A code that was never issued is the one refusal with no log
+row, because the table requires a ticket to point at.
+
 ## Tests
 
 `npm test` runs the automated tests with Vitest. They use a separate SQLite
@@ -202,6 +226,12 @@ window, the seat can be booked by someone else straight afterwards, the 48-hour
 refusal names the closing time and leaves the ticket valid, another person's
 ticket is refused, a used ticket cannot be cancelled, and a second cancel is a
 no-op.
+- **Check-in (US-15 to US-19)**: admitting a valid ticket and recording the
+  scanner, a code typed without dashes in lower case, a second scan refused with
+  the first time and name kept, a cancelled ticket refused, an unknown code
+  refused with no log row, a ticket for another event named, before and after the
+  window, another organiser kept out, and two simultaneous scans producing
+  exactly one admission.
 - **My tickets (US-10)**: only the signed-in user's tickets come back, an
 organiser does not inherit the tickets sold for their event, cancelled and used
 tickets stay in the list, and the order follows the event start.

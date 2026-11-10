@@ -438,6 +438,46 @@ code {
   max-width: 22rem;
 }
 
+/* check-in */
+.scan-input {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 1.15rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.scan-result {
+  margin-top: 1.25rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid;
+  border-radius: 10px;
+}
+
+.scan-result p {
+  margin: 0 0 0.35rem;
+  font-size: 0.95rem;
+}
+
+.scan-result p:last-child {
+  margin-bottom: 0;
+}
+
+.scan-verdict {
+  font-weight: 700;
+}
+
+.scan-accepted {
+  border-color: rgb(26 107 60 / 0.4);
+  background: rgb(26 107 60 / 0.08);
+  color: var(--ok);
+}
+
+.scan-refused {
+  border-color: rgb(166 27 27 / 0.4);
+  background: rgb(166 27 27 / 0.06);
+  color: var(--danger);
+}
+
 .badge-published,
 .badge-open {
   background: rgb(26 107 60 / 0.12);
