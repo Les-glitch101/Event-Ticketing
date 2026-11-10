@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { requireSignedIn } from "@/lib/access";
+import { cancelTicketAction } from "@/lib/actions/tickets";
 import { formatRand, formatWhen } from "@/lib/datetime";
 import { listMyTickets } from "@/lib/tickets";
 
@@ -24,6 +25,9 @@ const STATUS_CLASS: Record<string, string> = {
 };
 
 type Ticket = Awaited<ReturnType<typeof listMyTickets>>[number];
+type PageProps = {
+  searchParams: Promise<{ cancelled?: string; problem?: string }>;
+};
 
 function TicketCard({ ticket }: { ticket: Ticket }) {
   const { event } = ticket;
@@ -61,12 +65,29 @@ function TicketCard({ ticket }: { ticket: Ticket }) {
           Checked in {formatWhen(ticket.checkedInAt)}
         </p>
       ) : null}
+
+      {ticket.status === "valid" ? (
+        <details className="details">
+          <summary>Cancel this ticket</summary>
+          <p className="hint">
+            The seat goes back on sale. Cancellation closes 48 hours before the
+            event starts, so this only works until then.
+          </p>
+          <form action={cancelTicketAction}>
+            <input type="hidden" name="ticketId" value={ticket.id} />
+            <button className="btn btn-quiet btn-small" type="submit">
+              Yes, cancel this ticket
+            </button>
+          </form>
+        </details>
+      ) : null}
     </li>
   );
 }
 
-export default async function MyTicketsPage() {
+export default async function MyTicketsPage({ searchParams }: PageProps) {
   const user = await requireSignedIn();
+  const { cancelled, problem } = await searchParams;
   const tickets = await listMyTickets(user);
 
   const now = new Date();
@@ -83,6 +104,18 @@ export default async function MyTicketsPage() {
           Only your own appear here.
         </p>
       </header>
+
+      {cancelled ? (
+        <p className="notice">
+          Ticket {cancelled} is cancelled and the seat is back on sale.
+        </p>
+      ) : null}
+
+      {problem ? (
+        <p className="form-error" role="alert">
+          {problem}
+        </p>
+      ) : null}
 
       {tickets.length === 0 ? (
         <section className="panel">

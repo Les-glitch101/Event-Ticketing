@@ -31,6 +31,32 @@ export function parseSastDateTime(value: string): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+// BR-05: a ticket can be cancelled until 48 hours before the start. The cutoff
+// is a fixed offset rather than a calendar rule, so it needs no special cases.
+export const CANCELLATION_WINDOW_HOURS = 48;
+
+export function cancellationClosesAt(startsAt: Date) {
+  return new Date(startsAt.getTime() - CANCELLATION_WINDOW_HOURS * 60 * 60 * 1000);
+}
+
+// The wording US-11 asks for, for example "19:00 on 19 November". Built from two
+// formatters so the date part reads naturally rather than as a timestamp.
+export function formatClosingTime(date: Date) {
+  const time = new Intl.DateTimeFormat("en-ZA", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: "Africa/Johannesburg",
+  }).format(date);
+  const day = new Intl.DateTimeFormat("en-ZA", {
+    day: "numeric",
+    month: "long",
+    timeZone: "Africa/Johannesburg",
+  }).format(date);
+
+  return `${time} on ${day}`;
+}
+
 // The inverse, for filling a datetime-local field from a stored date.
 export function toLocalInputValue(date: Date) {
   return new Date(date.getTime() + SAST_OFFSET_MS).toISOString().slice(0, 16);

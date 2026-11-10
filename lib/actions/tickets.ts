@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { requireSignedIn } from "@/lib/access";
 import { bookTickets } from "@/lib/booking";
+import { cancelMyTicket } from "@/lib/cancellation";
 import type { BookingState } from "@/lib/booking-types";
 import { RuleError } from "@/lib/events";
 import { bookingSchema, fieldErrorsFrom } from "@/lib/validation";
@@ -44,4 +45,29 @@ export async function bookTicketsAction(
   revalidatePath("/");
   revalidatePath(`/events/${eventId}`);
   redirect(`/events/${eventId}?booked=${encodeURIComponent(codes.join(","))}`);
+}
+
+// Like the organiser forms, this submits without JavaScript, so a refusal comes
+// back as a query string the tickets page renders rather than as returned
+// state. The button is only drawn on a valid ticket, but the rule is what
+// actually decides.
+export async function cancelTicketAction(formData: FormData) {
+  const user = await requireSignedIn();
+  const ticketId = String(formData.get("ticketId") ?? "");
+
+  let code: string;
+  try {
+    const cancelled = await cancelMyTicket(user, ticketId);
+    code = cancelled.code;
+  } catch (error) {
+    if (error instanceof RuleError) {
+      redirect(`/tickets?problem=${encodeURIComponent(error.message)}`);
+    }
+    throw error;
+  }
+
+  revalidatePath("/");
+  revalidatePath("/tickets");
+  revalidatePath(`/tickets/${code}`);
+  redirect(`/tickets?cancelled=${encodeURIComponent(code)}`);
 }

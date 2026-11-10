@@ -161,6 +161,23 @@ as well as code, so another person's code is a 404 rather than a page that says
 it belongs to someone else. Only a valid ticket shows a QR; a used one shows
 when it went through, and a cancelled one says it will be refused.
 
+### Cancelling a ticket
+
+A valid ticket has a "Cancel this ticket" disclosure on both the My tickets card
+and the ticket page. The rule lives in `lib/cancellation.ts`:
+
+- The ticket is looked up by id and attendee id together, so another person's
+  ticket id is not found rather than found and then refused (US-11).
+- Cancellation closes 48 hours before the event starts. Inside that window the
+  refusal names the moment it closed, for example "Cancellation closed at 19:00
+  on 19 November."
+- Cancelling only changes the status to `cancelled`; nothing is deleted, so the
+  history survives. The seat is free again without a counter to decrement,
+  because every seat count in the app excludes cancelled tickets (BR-06).
+- A ticket already used at the door cannot be cancelled, and a second cancel on
+  the same ticket counts as done rather than as an error, so a double click does
+  not produce a confusing message.
+
 ## Tests
 
 `npm test` runs the automated tests with Vitest. They use a separate SQLite
@@ -180,6 +197,11 @@ type, and an admin can see and edit any event.
 - **Publishing (US-05)**: the blocker list, publishing with no ticket types,
 publishing an event that has already started, publishing a complete draft, and
 refusing to publish a cancelled one.
+- **Cancellation (US-11, BR-05, BR-06)**: a valid ticket cancels well before the
+window, the seat can be booked by someone else straight afterwards, the 48-hour
+refusal names the closing time and leaves the ticket valid, another person's
+ticket is refused, a used ticket cannot be cancelled, and a second cancel is a
+no-op.
 - **My tickets (US-10)**: only the signed-in user's tickets come back, an
 organiser does not inherit the tickets sold for their event, cancelled and used
 tickets stay in the list, and the order follows the event start.

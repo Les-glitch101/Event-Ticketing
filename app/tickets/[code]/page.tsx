@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { requireSignedIn } from "@/lib/access";
+import { cancelTicketAction } from "@/lib/actions/tickets";
 import { formatRand, formatWhen } from "@/lib/datetime";
 import { ticketQrDataUrl } from "@/lib/qr";
 import { findMyTicket } from "@/lib/tickets";
@@ -84,6 +85,22 @@ export default async function TicketPage({ params }: PageProps) {
             the ticket.
           </p>
         </section>
+      ) : null}
+
+      {ticket.status === "valid" ? (
+        <details className="details">
+          <summary>Cancel this ticket</summary>
+          <p className="hint">
+            The seat goes back on sale and the code stops working. Cancellation
+            closes 48 hours before the event starts.
+          </p>
+          <form action={cancelTicketAction}>
+            <input type="hidden" name="ticketId" value={ticket.id} />
+            <button className="btn btn-quiet btn-small" type="submit">
+              Yes, cancel this ticket
+            </button>
+          </form>
+        </details>
       ) : null}
 
       {ticket.status === "used" ? (
