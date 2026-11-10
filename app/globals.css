@@ -382,9 +382,34 @@ code {
   text-transform: uppercase;
 }
 
-.badge-draft {
+.badge-draft,
+.badge-used {
   background: #eef1f4;
   color: #424a53;
+}
+
+.section-title {
+  margin: 2rem 0 0;
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.ticket-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ticket-code {
+  margin: 0.6rem 0 0;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
 }
 
 .badge-published,

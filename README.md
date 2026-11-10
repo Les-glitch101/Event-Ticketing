@@ -14,7 +14,8 @@ scan.
 Week 2, days 1 and 2. The database, the seed data, accounts, the organiser side
 and booking are in place: an organiser creates an event as a draft, adds ticket
 types under the capacity rule, publishes or cancels it, and a signed-in attendee
-reserves one to six tickets of a type. The ticket page with its QR image,
+reserves one to six tickets of a type and sees them at `/tickets`. The ticket
+page with its QR image,
 attendee cancellation, check-in and the dashboard follow in the rest of week 2
 and week 3, in the order laid out in the project plan.
 
@@ -146,6 +147,12 @@ with dashes, which is the string the QR image will hold. The code is shown on
 the event page straight after booking; the ticket page that draws the QR image
 comes with the rest of week 3.
 
+`/tickets` is the attendee's own record: every ticket they hold, split into
+upcoming and past, with valid, used and cancelled shown by a badge, the code
+for each, and the check-in time on a used one. The attendee id is part of the
+query, so an organiser opening the page sees only the tickets they bought
+themselves, even for an event they own (US-10).
+
 ## Tests
 
 `npm test` runs the automated tests with Vitest. They use a separate SQLite
@@ -165,6 +172,9 @@ type, and an admin can see and edit any event.
 - **Publishing (US-05)**: the blocker list, publishing with no ticket types,
 publishing an event that has already started, publishing a complete draft, and
 refusing to publish a cancelled one.
+- **My tickets (US-10)**: only the signed-in user's tickets come back, an
+organiser does not inherit the tickets sold for their event, cancelled and used
+tickets stay in the list, and the order follows the event start.
 - **Booking (BR-03, BR-04)**: one ticket, three in a single booking, more than
 the seats left refused with nothing written, selling the last seat and then a
 sold-out refusal, more than six refused, an event that is not on sale, a ticket
