@@ -1,0 +1,102 @@
+import { PrismaClient } from "@prisma/client";
+
+import type { SessionUser } from "@/lib/session";
+
+// The same client the app uses, pointed at prisma/test.db by vitest.config.ts.
+export const prisma = new PrismaClient();
+
+let counter = 0;
+
+// Unique emails and ticket codes, so one test cannot collide with another.
+function nextId() {
+  counter += 1;
+  return counter;
+}
+
+// Cleared in dependency order. Foreign keys restrict deletion, which is the
+// point of the design, so the order matters here too.
+export async function resetDb() {
+  await prisma.checkIn.deleteMany();
+  await prisma.ticket.deleteMany();
+  await prisma.ticketType.deleteMany();
+  await prisma.event.deleteMany();
+  await prisma.user.deleteMany();
+}
+
+export async function makeUser(role: string): Promise<SessionUser> {
+  const n = nextId();
+  return prisma.user.create({
+    data: {
+      name: `${role} ${n}`,
+      email: `${role}${n}@test.local`,
+      // Never checked in these tests; hashing on every fixture would only slow
+      // the suite down.
+      passwordHash: "not-a-real-hash",
+      role,
+    },
+    select: { id: true, name: true, email: true, role: true },
+  });
+}
+
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+
+type EventOverrides = {
+  title: string;
+  venue: string;
+  capacity: number;
+  status: string;
+  startsAt: Date;
+  endsAt: Date;
+};
+
+export async function makeEvent(
+  organiser: SessionUser,
+  overrides: Partial<EventOverrides> = {},
+) {
+  const startsAt = overrides.startsAt ?? new Date(Date.now() + 7 * DAY);
+
+  return prisma.event.create({
+    data: {
+      organiserId: organiser.id,
+      title: overrides.title ?? `Test event ${nextId()}`,
+      venue: overrides.venue ?? "Test venue",
+      description: null,
+      startsAt,
+      endsAt: overrides.endsAt ?? new Date(startsAt.getTime() + 2 * HOUR),
+      capacity: overrides.capacity ?? 10,
+      status: overrides.status ?? "draft",
+    },
+  });
+}
+
+export function makeType(
+  eventId: string,
+  input: { name?: string; priceCents?: number; quantity: number },
+) {
+  return prisma.ticketType.create({
+    data: {
+      eventId,
+      name: input.name ?? `Type ${nextId()}`,
+      priceCents: input.priceCents ?? 10_000,
+      quantity: input.quantity,
+    },
+  });
+}
+
+export function makeTicket(input: {
+  eventId: string;
+  ticketTypeId: string;
+  attendeeId: string;
+  status?: string;
+}) {
+  return prisma.ticket.create({
+    data: {
+      eventId: input.eventId,
+      ticketTypeId: input.ticketTypeId,
+      attendeeId: input.attendeeId,
+      code: `TIXTEST${String(nextId()).padStart(6, "0")}`,
+      status: input.status ?? "valid",
+    },
+  });
+}

@@ -261,9 +261,10 @@ export function publishBlockers(event: {
   const blockers: string[] = [];
 
   if (event.ticketTypes.length === 0) {
+    // every() on an empty list is true, so this has to be an else: otherwise a
+    // draft with no types reports both lines and the second one is nonsense.
     blockers.push("Add at least one ticket type, or there is nothing to sell.");
-  }
-  if (event.ticketTypes.every((type) => type.quantity === 0)) {
+  } else if (event.ticketTypes.every((type) => type.quantity === 0)) {
     blockers.push("Every ticket type has zero seats.");
   }
   if (event.startsAt <= new Date()) {

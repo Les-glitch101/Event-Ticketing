@@ -134,6 +134,26 @@ with its price and the seats left on that type. Seats are counted from the
 tickets actually issued rather than from the quantities on the types, so a type
 that has sold out says so while the rest of the event keeps selling.
 
+## Tests
+
+`npm test` runs the automated tests with Vitest. They use a separate SQLite
+file, `prisma/test.db`, rebuilt from the schema at the start of every run, so a
+test run can never touch `prisma/dev.db` or the seed data.
+
+The suite calls the same functions the pages and actions call, against a real
+database, so the transactions are exercised rather than mocked:
+
+- **Capacity (BR-02)**: a type that would go past capacity, a type that fills
+exactly, every seat allocated, a quantity below the tickets already issued,
+cancelled tickets not counting against a reduction, a capacity below what the
+types allocate, and removing a type that has tickets on it.
+- **Ownership (BR-12)**: another organiser's event is not found, the list
+contains only the organiser's own events, a foreign event refuses a new ticket
+type, and an admin can see and edit any event.
+- **Publishing (US-05)**: the blocker list, publishing with no ticket types,
+publishing an event that has already started, publishing a complete draft, and
+refusing to publish a cancelled one.
+
 ## Database
 
 Five tables: `users`, `events`, `ticket_types`, `tickets` and `check_ins`.The entity relationship diagram and the reasoning behind each constraint are in
