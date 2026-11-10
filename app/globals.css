@@ -370,6 +370,9 @@ code {
 .field-row {
   display: grid;
   gap: 1rem;
+  /* Columns are top-aligned, so a hint under one field cannot stretch the
+     other column's grid rows and push its input out of line. */
+  align-items: start;
 }
 
 .badge {
