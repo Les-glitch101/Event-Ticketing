@@ -227,11 +227,15 @@ refusal names the closing time and leaves the ticket valid, another person's
 ticket is refused, a used ticket cannot be cancelled, and a second cancel is a
 no-op.
 - **Check-in (US-15 to US-19)**: admitting a valid ticket and recording the
-  scanner, a code typed without dashes in lower case, a second scan refused with
-  the first time and name kept, a cancelled ticket refused, an unknown code
-  refused with no log row, a ticket for another event named, before and after the
-  window, another organiser kept out, and two simultaneous scans producing
-  exactly one admission.
+  scanner, a code typed without dashes in lower case and with punctuation, a
+  code too short to be real refused before any query, a second scan refused with
+  the first time and name kept, a cancelled ticket refused even while the door is
+  shut, an unknown code refused with no log row, a ticket for another event
+  named and logged, the window arithmetic including a finish whose three hours
+  run past midnight, a scan a minute either side of opening and of closing, the
+  refusal log rows naming the scanner, the header counts leaving cancelled
+  tickets out, another organiser kept out, and two and three simultaneous scans
+  producing exactly one admission.
 - **My tickets (US-10)**: only the signed-in user's tickets come back, an
 organiser does not inherit the tickets sold for their event, cancelled and used
 tickets stay in the list, and the order follows the event start.

@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { scanTicket } from "@/lib/checkin";
+import {
+  checkinStats,
+  checkinWindow,
+  normaliseCode,
+  scanTicket,
+} from "@/lib/checkin";
 
 import { makeEvent, makeTicket, makeType, makeUser, prisma, resetDb } from "./helpers";
 
@@ -20,6 +25,25 @@ async function openDoor() {
     endsAt: new Date(Date.now() + 1 * HOUR),
   });
   const type = await makeType(event.id, { name: "Standard", quantity: 20 });
+  const ticket = await makeTicket({
+    eventId: event.id,
+    ticketTypeId: type.id,
+    attendeeId: attendee.id,
+  });
+
+  return { organiser, attendee, event, type, ticket };
+}
+
+// Same door, but with times chosen here, for the edges of the window.
+async function doorAt(startsAt: Date, endsAt: Date) {
+  const organiser = await makeUser("organiser");
+  const attendee = await makeUser("attendee");
+  const event = await makeEvent(organiser, {
+    status: "published",
+    startsAt,
+    endsAt,
+  });
+  const type = await makeType(event.id, { quantity: 5 });
   const ticket = await makeTicket({
     eventId: event.id,
     ticketTypeId: type.id,
@@ -200,5 +224,191 @@ describe("check-in (US-15 to US-19)", () => {
 
     const after = await prisma.ticket.findUnique({ where: { id: ticket.id } });
     expect(after?.status).toBe("used");
+  });
+});
+
+describe("scan window (US-19)", () => {
+  it("opens two hours before the start and closes three hours after the end", () => {
+    const startsAt = new Date("2027-03-04T18:00:00.000Z");
+    const endsAt = new Date("2027-03-04T22:00:00.000Z");
+
+    const { opensAt, closesAt } = checkinWindow(startsAt, endsAt);
+    expect(opensAt.toISOString()).toBe("2027-03-04T16:00:00.000Z");
+    // Three hours after a 22:00 finish runs into the next day, which is the
+    // case worth pinning down.
+    expect(closesAt.toISOString()).toBe("2027-03-05T01:00:00.000Z");
+  });
+
+  it("admits a scan a minute after the door opens", async () => {
+    // The event starts in two hours, so the door opened a minute ago.
+    const now = Date.now();
+    const startsAt = new Date(now + 2 * HOUR - 60_000);
+    const { organiser, event, ticket } = await doorAt(
+      startsAt,
+      new Date(startsAt.getTime() + HOUR),
+    );
+
+    const result = await scanTicket(organiser, event.id, ticket.code);
+    expect(result.result).toBe("accepted");
+  });
+
+  it("refuses a scan a minute before the door opens", async () => {
+    // The event starts in two hours and a minute, so the door is still shut.
+    const now = Date.now();
+    const startsAt = new Date(now + 2 * HOUR + 60_000);
+    const { organiser, event, ticket } = await doorAt(
+      startsAt,
+      new Date(startsAt.getTime() + HOUR),
+    );
+
+    const result = await scanTicket(organiser, event.id, ticket.code);
+    expect(result.result).toBe("outside_window");
+
+    const after = await prisma.ticket.findUnique({ where: { id: ticket.id } });
+    expect(after?.status).toBe("valid");
+  });
+
+  it("admits a scan a minute before the door closes", async () => {
+    const now = Date.now();
+    const { organiser, event, ticket } = await doorAt(
+      new Date(now - 6 * HOUR),
+      new Date(now - 3 * HOUR + 60_000),
+    );
+
+    const result = await scanTicket(organiser, event.id, ticket.code);
+    expect(result.result).toBe("accepted");
+  });
+
+  it("refuses a scan a minute after the door closes", async () => {
+    const now = Date.now();
+    const { organiser, event, ticket } = await doorAt(
+      new Date(now - 6 * HOUR),
+      new Date(now - 3 * HOUR - 60_000),
+    );
+
+    const result = await scanTicket(organiser, event.id, ticket.code);
+    expect(result.result).toBe("outside_window");
+  });
+});
+
+describe("code entry (US-15)", () => {
+  it("strips dashes, spaces and punctuation and ignores case", () => {
+    expect(normaliseCode(" tix7-k4m9 q2xr ")).toBe("TIX7K4M9Q2XR");
+    expect(normaliseCode("tix7-k4m9-q2xr")).toBe("tix7k4m9q2xr".toUpperCase());
+    expect(normaliseCode("ti/x7.k4m9_q2xr")).toBe("TIX7K4M9Q2XR");
+  });
+
+  it("treats a too-short code as unknown without touching the database", async () => {
+    const { organiser, event } = await openDoor();
+
+    const result = await scanTicket(organiser, event.id, "ab-12");
+    expect(result.result).toBe("unknown");
+    expect(await prisma.checkIn.count()).toBe(0);
+  });
+});
+
+describe("refusal order and logging", () => {
+  it("reports a cancelled ticket even when the door is shut, and logs it", async () => {
+    const { organiser, attendee, event, type } = await openDoor();
+    // Same ticket, but the door will not open for another five hours.
+    await prisma.event.update({
+      where: { id: event.id },
+      data: {
+        startsAt: new Date(Date.now() + 5 * HOUR),
+        endsAt: new Date(Date.now() + 7 * HOUR),
+      },
+    });
+    const cancelled = await makeTicket({
+      eventId: event.id,
+      ticketTypeId: type.id,
+      attendeeId: attendee.id,
+      status: "cancelled",
+    });
+
+    const result = await scanTicket(organiser, event.id, cancelled.code);
+    expect(result.result).toBe("cancelled");
+
+    const entries = await logs(cancelled.id);
+    expect(entries).toHaveLength(1);
+    expect(entries[0].result).toBe("cancelled");
+    expect(entries[0].scannedById).toBe(organiser.id);
+  });
+
+  it("reports an already used ticket before the door opens, and does not re-time it", async () => {
+    const { organiser, event, ticket } = await openDoor();
+    await scanTicket(organiser, event.id, ticket.code);
+    const admitted = await prisma.ticket.findUnique({
+      where: { id: ticket.id },
+    });
+
+    await prisma.event.update({
+      where: { id: event.id },
+      data: {
+        startsAt: new Date(Date.now() + 5 * HOUR),
+        endsAt: new Date(Date.now() + 7 * HOUR),
+      },
+    });
+
+    const result = await scanTicket(organiser, event.id, ticket.code);
+    expect(result.result).toBe("outside_window");
+
+    const after = await prisma.ticket.findUnique({ where: { id: ticket.id } });
+    expect(after?.checkedInAt?.getTime()).toBe(admitted?.checkedInAt?.getTime());
+  });
+
+  it("counts used and issued tickets for the header, leaving cancelled ones out", async () => {
+    const { organiser, attendee, event, type, ticket } = await openDoor();
+    await prisma.ticket.update({
+      where: { id: ticket.id },
+      data: {
+        status: "used",
+        checkedInAt: new Date(),
+        checkedInById: organiser.id,
+      },
+    });
+    await makeTicket({
+      eventId: event.id,
+      ticketTypeId: type.id,
+      attendeeId: attendee.id,
+    });
+    await makeTicket({
+      eventId: event.id,
+      ticketTypeId: type.id,
+      attendeeId: attendee.id,
+      status: "cancelled",
+    });
+
+    expect(await checkinStats(event.id)).toEqual({ used: 1, issued: 2 });
+  });
+});
+
+describe("simultaneous scans", () => {
+  it("admits one of three scans and logs one admission", async () => {
+    const { organiser, event, ticket } = await openDoor();
+
+    const results = await Promise.all([
+      scanTicket(organiser, event.id, ticket.code),
+      scanTicket(organiser, event.id, ticket.code),
+      scanTicket(organiser, event.id, ticket.code),
+    ]);
+
+    const outcomes = results.map((result) => result.result).sort();
+    expect(outcomes).toEqual(["accepted", "already_used", "already_used"]);
+
+    const after = await prisma.ticket.findUnique({ where: { id: ticket.id } });
+    expect(after?.status).toBe("used");
+
+    const entries = await logs(ticket.id);
+    expect(entries).toHaveLength(3);
+    expect(entries.filter((entry) => entry.result === "accepted")).toHaveLength(
+      1,
+    );
+    // Every attempt left a row, and all three happened at essentially the same
+    // moment, which is what makes this a race rather than a sequence.
+    expect(
+      entries.every(
+        (entry) => Math.abs(entry.scannedAt.getTime() - after!.checkedInAt!.getTime()) < 5_000,
+      ),
+    ).toBe(true);
   });
 });
