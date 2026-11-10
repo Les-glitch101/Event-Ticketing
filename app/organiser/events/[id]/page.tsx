@@ -103,6 +103,13 @@ export default async function ManageEventPage({
           </Link>
         ) : null}
 
+        <Link
+          className="btn btn-quiet"
+          href={`/organiser/events/${event.id}/dashboard`}
+        >
+          Dashboard
+        </Link>
+
         {event.status === "published" ? (
           <Link
             className="btn"

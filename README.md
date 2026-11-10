@@ -16,8 +16,9 @@ and booking are in place: an organiser creates an event as a draft, adds ticket
 types under the capacity rule, publishes or cancels it, and a signed-in attendee
 reserves one to six tickets of a type and sees them at `/tickets`. The ticket
 page with its QR image, attendee cancellation with the 48-hour cut-off, and the
-organiser check-in page with its camera scanner are all in place. The dashboard
-and the report follow in week 4, in the order laid out in the project plan.
+organiser check-in page with its camera scanner and the per-event dashboard are
+all in place. The admin screens, the report and the video remain, in the order
+laid out in the project plan.
 
 ## Stack
 
@@ -229,6 +230,30 @@ as one, so the project works when run as documented; opening it over plain HTTP
 on a LAN address does not, and the page says the browser will not give it the
 camera rather than failing silently.
 
+## Dashboard
+
+`/organiser/events/[id]/dashboard`, linked from the manage screen, is the
+organiser's view of one event (US-20 and US-21).
+
+- Four figures across the top: tickets sold against capacity, checked in with
+  its share of sold, seats remaining, and revenue.
+- Sold means valid plus used, the same definition the seat counts use everywhere
+  else. Cancelled tickets are not sold and carry no revenue; the count is shown
+  as a note under the figures so it is visible without being silently added in.
+- Revenue is a count per ticket type times that type's price, because the price
+  is fixed per type. Verified by hand and by test against tickets with two
+  different prices.
+- A per-type table repeats those numbers: price, sold against quantity, checked
+  in, seats left and revenue, with a total row.
+- The last twenty accepted scans, newest first, with attendee, type, time and
+  the volunteer who scanned them. Refused scans stay in `check_ins` but are not
+  in this list.
+- The event is read through the scoped lookup, so another organiser's dashboard
+  is a 404 rather than a page with someone else's numbers. An admin can read any
+  event, as with the event screens.
+- One grouped query supplies the per-type counts instead of a count per type, so
+  the page does not slow down as ticket types are added.
+
 ## Tests
 
 `npm test` runs the automated tests with Vitest. They use a separate SQLite
@@ -267,6 +292,12 @@ no-op.
   outside one, and the wording for a refused permission, a missing camera, a
   busy camera, an unexpected failure and a start that never answers — each of
   which still points at the typed code.
+- **Dashboard (US-20, US-21)**: sold, checked in and remaining across an event,
+  revenue at two different prices, the per-type breakdown, cancelled tickets
+  excluded from sold and revenue but counted apart, an empty event reading zero,
+  accepted scans newest first with attendee, type and scanner, refused scans
+  left out, the twenty-scan cap with its ordering, another organiser refused and
+  an admin allowed.
 - **My tickets (US-10)**: only the signed-in user's tickets come back, an
 organiser does not inherit the tickets sold for their event, cancelled and used
 tickets stay in the list, and the order follows the event start.
