@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useRef } from "react";
 
+import { CheckInScanner } from "@/components/checkin-scanner";
 import type { CheckInState } from "@/lib/checkin-types";
 
 type Props = {
@@ -15,10 +16,23 @@ export function CheckInForm({ action, eventId }: Props) {
   const [state, formAction, pending] = useActionState(action, {});
   const result = state.result;
   const accepted = result?.result === "accepted";
+  const formRef = useRef<HTMLFormElement>(null);
+  const codeRef = useRef<HTMLInputElement>(null);
+
+  // A scanned code goes through the same form and the same server action, so
+  // there is one place where a ticket is admitted and one set of refusals.
+  function submitScanned(code: string) {
+    const input = codeRef.current;
+    if (!input) {
+      return;
+    }
+    input.value = code;
+    formRef.current?.requestSubmit();
+  }
 
   return (
     <div>
-      <form action={formAction} className="form">
+      <form ref={formRef} action={formAction} className="form">
         <input type="hidden" name="eventId" value={eventId} />
 
         {state.error ? (
@@ -30,6 +44,7 @@ export function CheckInForm({ action, eventId }: Props) {
         <div className="field">
           <label htmlFor="code">Ticket code</label>
           <input
+            ref={codeRef}
             id="code"
             name="code"
             type="text"
@@ -46,6 +61,8 @@ export function CheckInForm({ action, eventId }: Props) {
             is read out.
           </p>
         </div>
+
+        <CheckInScanner disabled={pending} onCode={submitScanned} />
 
         <div>
           <button className="btn" type="submit" disabled={pending}>

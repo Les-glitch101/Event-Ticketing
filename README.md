@@ -16,8 +16,8 @@ and booking are in place: an organiser creates an event as a draft, adds ticket
 types under the capacity rule, publishes or cancels it, and a signed-in attendee
 reserves one to six tickets of a type and sees them at `/tickets`. The ticket
 page with its QR image, attendee cancellation with the 48-hour cut-off, and the
-organiser check-in page are all in place. The camera scan, the dashboard and the
-report follow in week 4, in the order laid out in the project plan.
+organiser check-in page with its camera scanner are all in place. The dashboard
+and the report follow in week 4, in the order laid out in the project plan.
 
 ## Stack
 
@@ -202,6 +202,33 @@ Every scan against a real ticket is written to `check_ins` with its result, the
 account and the time. A code that was never issued is the one refusal with no log
 row, because the table requires a ticket to point at.
 
+### Scanning with the camera
+
+**US-14**. "Scan with camera" opens the back camera, reads frames with `jsqr`
+and submits whatever it decodes through the same form and the same action as a
+typed code, so there is one place where a ticket is admitted and one set of
+refusals. A code read from a QR is the same string the code box takes.
+
+- The camera is a shortcut, never the only way in. The code box stays on screen
+  while the camera runs, and every failure says so: permission refused, no
+  camera, a camera busy with another app, or a browser that will not give a page
+  the camera at all.
+- Chrome can leave the permission request pending for ever when the answer was
+  a refusal given earlier, so the wait is capped at ten seconds and the page
+  says the camera did not respond rather than sitting on "Starting camera".
+- Frames are read on a timer rather than on `requestAnimationFrame`, because
+  nothing is drawn on the screen and frames stop altogether in a tab that is
+  hidden or dimmed. A scan resumes when the phone comes back.
+- The camera is released on every exit: after a successful read, on Stop camera,
+  on a failed start, and when the page is left. Nothing keeps the indicator lit.
+- A QR carries the ticket code and nothing else, which is what the ticket page
+  already draws, so the scanner never sees an event id or a name.
+
+A browser only hands out a camera in a secure context. `http://localhost` counts
+as one, so the project works when run as documented; opening it over plain HTTP
+on a LAN address does not, and the page says the browser will not give it the
+camera rather than failing silently.
+
 ## Tests
 
 `npm test` runs the automated tests with Vitest. They use a separate SQLite
@@ -236,6 +263,10 @@ no-op.
   refusal log rows naming the scanner, the header counts leaving cancelled
   tickets out, another organiser kept out, and two and three simultaneous scans
   producing exactly one admission.
+- **Camera (US-14)**: offered only in a secure context with a camera API, refused
+  outside one, and the wording for a refused permission, a missing camera, a
+  busy camera, an unexpected failure and a start that never answers — each of
+  which still points at the typed code.
 - **My tickets (US-10)**: only the signed-in user's tickets come back, an
 organiser does not inherit the tickets sold for their event, cancelled and used
 tickets stay in the list, and the order follows the event start.
@@ -281,6 +312,7 @@ window and the single-use check-in are written in this repository.
 | typescript     | Types                                | Apache-2.0 |
 | tsx            | Running the seed script              | MIT        |
 | qrcode         | Drawing the QR image for a ticket    | MIT        |
+| jsqr           | Reading a QR code from the camera    | Apache-2.0 |
 
 ## AI and copied code
 

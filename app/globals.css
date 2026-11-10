@@ -466,6 +466,54 @@ code {
   font-weight: 700;
 }
 
+.scanner {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+
+.scanner-frame {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+
+.scanner-video {
+  width: min(100%, 340px);
+  aspect-ratio: 4 / 3;
+  background: #111;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  object-fit: cover;
+}
+
+/* Kept in the document while the camera starts, but out of sight until it
+   has a picture. Hidden with size rather than display, so frames still flow. */
+.scanner-video-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The frame buffer exists only to be read, so it never takes up space. */
+.scanner-canvas {
+  display: none;
+}
+
+.btn-quiet {
+  background: transparent;
+  border: 1px solid var(--line);
+  color: inherit;
+  font-weight: 600;
+}
+
+.btn-quiet:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .scan-accepted {
   border-color: rgb(26 107 60 / 0.4);
   background: rgb(26 107 60 / 0.08);
