@@ -138,6 +138,39 @@ code {
   color: var(--danger);
 }
 
+.event-card h3 a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.event-card h3 a:hover {
+  text-decoration: underline;
+}
+
+/* public event detail */
+.facts {
+  display: grid;
+  gap: 1rem;
+  margin: 1.5rem 0 0;
+}
+
+.facts dt {
+  color: var(--muted);
+  font-size: 0.76rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.facts dd {
+  margin: 0.1rem 0 0;
+}
+
+@media (min-width: 40rem) {
+  .facts {
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  }
+}
+
 @media (min-width: 40rem) {
   .event-list {
     grid-template-columns: repeat(2, 1fr);
@@ -339,12 +372,14 @@ code {
   color: #424a53;
 }
 
-.badge-published {
+.badge-published,
+.badge-open {
   background: rgb(26 107 60 / 0.12);
   color: var(--ok);
 }
 
-.badge-cancelled {
+.badge-cancelled,
+.badge-full {
   background: rgb(166 27 27 / 0.1);
   color: var(--danger);
 }

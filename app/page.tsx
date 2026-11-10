@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { formatRand, formatWhen } from "@/lib/datetime";
 import { prisma } from "@/lib/prisma";
 
@@ -52,7 +54,9 @@ export default async function HomePage() {
 
             return (
               <li className="event-card" key={event.id}>
-                <h3>{event.title}</h3>
+                <h3>
+                  <Link href={`/events/${event.id}`}>{event.title}</Link>
+                </h3>
                 <p className="event-meta">
                   {formatWhen(event.startsAt)} &middot; {event.venue}
                 </p>

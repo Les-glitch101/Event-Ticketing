@@ -119,6 +119,21 @@ with a fixed +02:00 offset instead of using the server's own time zone, so the
 same value is stored wherever the project runs. Prices are typed in rand and
 converted to whole cents, so R120.50 is stored as `12050`.
 
+## Attendee screens
+
+The public side needs no account. `/` lists upcoming published events, soonest
+first, and `/events/[id]` is the detail page for one of them.
+
+Both use the same gate: published, not cancelled, and still to come. Anything
+else is a 404, so a copied link cannot reveal a draft or an event that has been
+taken off sale.
+
+The detail page shows the description, the start and end times in Johannesburg
+time, the venue, the seats left against the capacity, and a row per ticket type
+with its price and the seats left on that type. Seats are counted from the
+tickets actually issued rather than from the quantities on the types, so a type
+that has sold out says so while the rest of the event keeps selling.
+
 ## Database
 
 Five tables: `users`, `events`, `ticket_types`, `tickets` and `check_ins`.The entity relationship diagram and the reasoning behind each constraint are in

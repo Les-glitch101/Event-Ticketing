@@ -38,6 +38,18 @@ export function listMyEvents(user: SessionUser) {
   });
 }
 
+// US-07: the public view of one event, behind the same gate as the list. A
+// draft, a cancelled event or one that has already started is not found, so a
+// copied link cannot reveal something the list would not show.
+export function findPublicEvent(eventId: string) {
+  return prisma.event.findFirst({
+    where: { id: eventId, status: "published", startsAt: { gt: new Date() } },
+    include: {
+      ticketTypes: { orderBy: [{ priceCents: "asc" }, { name: "asc" }] },
+    },
+  });
+}
+
 export function findOwnedEvent(user: SessionUser, eventId: string) {
   return prisma.event.findFirst({
     where: { id: eventId, ...ownerScope(user) },
