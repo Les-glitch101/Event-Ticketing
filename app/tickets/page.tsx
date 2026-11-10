@@ -52,7 +52,9 @@ function TicketCard({ ticket }: { ticket: Ticket }) {
       <p className="event-meta">
         {ticket.ticketType.name} &middot; {formatRand(ticket.ticketType.priceCents)}
       </p>
-      <p className="ticket-code">{ticket.code}</p>
+      <p className="ticket-code">
+        <Link href={`/tickets/${ticket.code}`}>{ticket.code}</Link>
+      </p>
 
       {ticket.status === "used" && ticket.checkedInAt ? (
         <p className="event-meta">

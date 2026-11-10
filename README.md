@@ -153,6 +153,14 @@ for each, and the check-in time on a used one. The attendee id is part of the
 query, so an organiser opening the page sees only the tickets they bought
 themselves, even for an event they own (US-10).
 
+Opening a code from that list, or the link shown after booking, goes to
+`/tickets/[code]`: the event, the type, the code and a QR image carrying that
+code and nothing else. The image is generated on the server as a PNG data URL,
+so the page needs no JavaScript to draw it. The lookup is scoped by attendee id
+as well as code, so another person's code is a 404 rather than a page that says
+it belongs to someone else. Only a valid ticket shows a QR; a used one shows
+when it went through, and a cancelled one says it will be refused.
+
 ## Tests
 
 `npm test` runs the automated tests with Vitest. They use a separate SQLite
@@ -216,6 +224,7 @@ window and the single-use check-in are written in this repository.
 | bcryptjs       | Password hashing                     | MIT        |
 | typescript     | Types                                | Apache-2.0 |
 | tsx            | Running the seed script              | MIT        |
+| qrcode         | Drawing the QR image for a ticket    | MIT        |
 
 ## AI and copied code
 

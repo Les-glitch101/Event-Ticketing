@@ -412,6 +412,32 @@ code {
   overflow-wrap: anywhere;
 }
 
+.ticket-pass {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: center;
+  margin-top: 1.5rem;
+  padding: 1.5rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  text-align: center;
+}
+
+.ticket-pass img {
+  width: 240px;
+  height: 240px;
+  image-rendering: pixelated;
+}
+
+.ticket-pass .ticket-code {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.ticket-pass .hint {
+  max-width: 22rem;
+}
+
 .badge-published,
 .badge-open {
   background: rgb(26 107 60 / 0.12);

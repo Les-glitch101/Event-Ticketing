@@ -1,0 +1,122 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+
+import { requireSignedIn } from "@/lib/access";
+import { formatRand, formatWhen } from "@/lib/datetime";
+import { ticketQrDataUrl } from "@/lib/qr";
+import { findMyTicket } from "@/lib/tickets";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Your ticket | Event Ticketing",
+};
+
+const STATUS_LABEL: Record<string, string> = {
+  valid: "Valid",
+  used: "Used",
+  cancelled: "Cancelled",
+};
+
+const STATUS_CLASS: Record<string, string> = {
+  valid: "badge badge-open",
+  used: "badge badge-used",
+  cancelled: "badge badge-cancelled",
+};
+
+type PageProps = {
+  params: Promise<{ code: string }>;
+};
+
+export default async function TicketPage({ params }: PageProps) {
+  const { code } = await params;
+  const user = await requireSignedIn();
+
+  // Scoped by attendee id inside the query, so another person's code is a 404
+  // rather than a page that says "not yours".
+  const ticket = await findMyTicket(user, code);
+  if (!ticket) {
+    notFound();
+  }
+
+  // Only a valid ticket needs a scannable code. A used one has already been
+  // through the door, and a cancelled one would be refused, so neither shows a
+  // QR image that invites a second attempt.
+  const qr =
+    ticket.status === "valid" ? await ticketQrDataUrl(ticket.code) : null;
+
+  return (
+    <main className="page">
+      <p className="crumb">
+        <Link href="/tickets">&larr; My tickets</Link>
+      </p>
+
+      <div className="panel-head">
+        <div>
+          <h1>{ticket.event.title}</h1>
+          <p className="event-meta">
+            {formatWhen(ticket.event.startsAt)} &middot; {ticket.event.venue}
+          </p>
+        </div>
+        <span className={STATUS_CLASS[ticket.status] ?? "badge"}>
+          {STATUS_LABEL[ticket.status] ?? ticket.status}
+        </span>
+      </div>
+
+      <p className="event-meta">
+        {ticket.ticketType.name} &middot;{" "}
+        {formatRand(ticket.ticketType.priceCents)}
+      </p>
+
+      {qr ? (
+        <section className="ticket-pass">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={qr}
+            alt={`QR code for ticket ${ticket.code}`}
+            width={240}
+            height={240}
+          />
+          <p className="ticket-code">{ticket.code}</p>
+          <p className="hint">
+            The door scans this once. Keep it to yourself: a screenshot of it is
+            the ticket.
+          </p>
+        </section>
+      ) : null}
+
+      {ticket.status === "used" ? (
+        <p className="notice">
+          This ticket was already used
+          {ticket.checkedInAt
+            ? ` at ${formatWhen(ticket.checkedInAt)}`
+            : ""}
+          . The door will refuse a second scan.
+        </p>
+      ) : null}
+
+      {ticket.status === "cancelled" ? (
+        <p className="form-error" role="alert">
+          This ticket was cancelled, so it has no working code. It will be
+          refused at the door and the seat has gone back on sale.
+        </p>
+      ) : null}
+
+      <dl className="facts">
+        <div>
+          <dt>Event starts</dt>
+          <dd>{formatWhen(ticket.event.startsAt)}</dd>
+        </div>
+        <div>
+          <dt>Event ends</dt>
+          <dd>{formatWhen(ticket.event.endsAt)}</dd>
+        </div>
+        <div>
+          <dt>Issued</dt>
+          <dd>{formatWhen(ticket.issuedAt)}</dd>
+        </div>
+      </dl>
+    </main>
+  );
+}

@@ -24,3 +24,26 @@ export function listMyTickets(user: SessionUser) {
     },
   });
 }
+
+// US-12. A ticket page is for the person holding the ticket, so the lookup is
+// scoped by attendee id as well as by code: someone else's code and a code that
+// does not exist are both simply not found, which keeps the page from confirming
+// that a guessed code is real.
+export function findMyTicket(user: SessionUser, code: string) {
+  return prisma.ticket.findFirst({
+    where: { code, attendeeId: user.id },
+    include: {
+      event: {
+        select: {
+          id: true,
+          title: true,
+          venue: true,
+          startsAt: true,
+          endsAt: true,
+          status: true,
+        },
+      },
+      ticketType: { select: { name: true, priceCents: true } },
+    },
+  });
+}

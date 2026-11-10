@@ -111,13 +111,13 @@ export default async function EventPage({ params, searchParams }: PageProps) {
         <section className="panel">
           <h2>{bookedCodes.length === 1 ? "Your ticket" : "Your tickets"}</h2>
           <p>
-            Reserved and in your name. The code is what the door checks, so keep
-            it to hand.
+            Reserved and in your name. Open the ticket for the QR code the door
+            scans, or find it later under My tickets.
           </p>
           <ul className="list-plain">
             {bookedCodes.map((code) => (
               <li key={code}>
-                <code>{code}</code>
+                <Link href={`/tickets/${code}`}>{code}</Link>
               </li>
             ))}
           </ul>
