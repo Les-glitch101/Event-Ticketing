@@ -108,6 +108,17 @@ export const ticketTypeSchema = z.object({
     .max(1000, "The brief caps an event at 1000 seats."),
 });
 
+// US-09. The upper limit is six here as well as in lib/booking.ts, so a typo in
+// the form gets a field message before the transaction is opened at all.
+export const bookingSchema = z.object({
+  ticketTypeId: z.string().trim().min(1, "Choose a ticket type."),
+  quantity: z.coerce
+    .number()
+    .int("Use a whole number of tickets.")
+    .min(1, "Book at least one ticket.")
+    .max(6, "A single booking is limited to 6 tickets."),
+});
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type SignInInput = z.infer<typeof signInSchema>;
 export type EventSchemaInput = z.infer<typeof eventSchema>;

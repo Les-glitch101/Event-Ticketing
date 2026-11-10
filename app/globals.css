@@ -288,6 +288,21 @@ code {
   border-color: var(--danger);
 }
 
+.field select {
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #ffffff;
+  font: inherit;
+  font-size: 1rem;
+}
+
+.field select:focus {
+  border-color: var(--accent);
+  outline: 2px solid rgb(36 59 83 / 0.2);
+  outline-offset: 1px;
+}
+
 .hint {
   margin: 0;
   color: var(--muted);

@@ -2,13 +2,18 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { BookTicketForm } from "@/components/book-ticket-form";
+import { bookTicketsAction } from "@/lib/actions/tickets";
+import { MAX_TICKETS_PER_BOOKING } from "@/lib/booking";
 import { formatRand, formatWhen } from "@/lib/datetime";
 import { findPublicEvent, soldByType } from "@/lib/events";
+import { getCurrentUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
 type PageProps = {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ booked?: string }>;
 };
 
 // The event name belongs in the tab title, so a link shared in a group chat
@@ -28,8 +33,9 @@ export async function generateMetadata({
   };
 }
 
-export default async function EventPage({ params }: PageProps) {
+export default async function EventPage({ params, searchParams }: PageProps) {
   const { id } = await params;
+  const { booked } = await searchParams;
 
   // US-07: the same gate the public list uses. A draft, a cancelled event or
   // one that has already started is not found, so a copied link shows nothing.
@@ -39,12 +45,24 @@ export default async function EventPage({ params }: PageProps) {
   }
 
   // Cancelled tickets return their seat, so only valid and used ones count.
-  const sold = await soldByType(event.id);
+  const [sold, user] = await Promise.all([
+    soldByType(event.id),
+    getCurrentUser(),
+  ]);
   const soldTotal = [...sold.values()].reduce(
     (total, count) => total + count,
     0,
   );
   const remaining = Math.max(event.capacity - soldTotal, 0);
+
+  const types = event.ticketTypes.map((type) => ({
+    id: type.id,
+    name: type.name,
+    priceCents: type.priceCents,
+    left: Math.max(type.quantity - (sold.get(type.id) ?? 0), 0),
+  }));
+
+  const bookedCodes = booked ? booked.split(",").filter(Boolean) : [];
 
   return (
     <main className="page">
@@ -89,8 +107,30 @@ export default async function EventPage({ params }: PageProps) {
         </div>
       </dl>
 
+      {bookedCodes.length > 0 ? (
+        <section className="panel">
+          <h2>{bookedCodes.length === 1 ? "Your ticket" : "Your tickets"}</h2>
+          <p>
+            Reserved and in your name. The code is what the door checks, so keep
+            it to hand.
+          </p>
+          <ul className="list-plain">
+            {bookedCodes.map((code) => (
+              <li key={code}>
+                <code>{code}</code>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       <section className="panel">
-        <h2>Ticket types</h2>
+        <div className="panel-head">
+          <h2>Ticket types</h2>
+          <span className="tag">
+            {remaining} of {event.capacity} seats left
+          </span>
+        </div>
         <p className="hint">
           One ticket is one seat. A type stays listed once it is gone, so you can
           still see what was on sale.
@@ -106,22 +146,51 @@ export default async function EventPage({ params }: PageProps) {
               </tr>
             </thead>
             <tbody>
-              {event.ticketTypes.map((type) => {
-                const typeLeft = type.quantity - (sold.get(type.id) ?? 0);
-
-                return (
-                  <tr key={type.id}>
-                    <td>{type.name}</td>
-                    <td className="num">{formatRand(type.priceCents)}</td>
-                    <td className={typeLeft > 0 ? "num" : "num seats-none"}>
-                      {typeLeft > 0 ? typeLeft : "Sold out"}
-                    </td>
-                  </tr>
-                );
-              })}
+              {types.map((type) => (
+                <tr key={type.id}>
+                  <td>{type.name}</td>
+                  <td className="num">{formatRand(type.priceCents)}</td>
+                  <td className={type.left > 0 ? "num" : "num seats-none"}>
+                    {type.left > 0 ? type.left : "Sold out"}
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
+      </section>
+
+      <section className="panel">
+        <h2>Reserve a ticket</h2>
+
+        {remaining === 0 || !types.some((type) => type.left > 0) ? (
+          <p className="empty">
+            This event is sold out. Seats come back if someone cancels, so it is
+            worth another look closer to the night.
+          </p>
+        ) : user ? (
+          <BookTicketForm
+            action={bookTicketsAction}
+            eventId={event.id}
+            types={types}
+            max={MAX_TICKETS_PER_BOOKING}
+          />
+        ) : (
+          <>
+            <p className="hint">
+              Sign in to reserve a ticket, or create an account first. Booking
+              takes one click afterwards.
+            </p>
+            <div className="actions">
+              <Link className="btn" href="/signin">
+                Sign in
+              </Link>
+              <Link className="btn btn-quiet" href="/register">
+                Create account
+              </Link>
+            </div>
+          </>
+        )}
       </section>
     </main>
   );

@@ -11,10 +11,11 @@ scan.
 
 ## Current state
 
-Week 2, day 1. The database, the seed data, accounts and the organiser side are
-in place: an organiser can create an event as a draft, add ticket types under
-the capacity rule, publish it and cancel it. The attendee side (event detail,
-booking, the QR ticket, check-in) and the dashboard follow in the rest of week 2
+Week 2, days 1 and 2. The database, the seed data, accounts, the organiser side
+and booking are in place: an organiser creates an event as a draft, adds ticket
+types under the capacity rule, publishes or cancels it, and a signed-in attendee
+reserves one to six tickets of a type. The ticket page with its QR image,
+attendee cancellation, check-in and the dashboard follow in the rest of week 2
 and week 3, in the order laid out in the project plan.
 
 ## Stack
@@ -134,6 +135,17 @@ with its price and the seats left on that type. Seats are counted from the
 tickets actually issued rather than from the quantities on the types, so a type
 that has sold out says so while the rest of the event keeps selling.
 
+Booking is the part that matters. "Reserve a ticket" offers the types that
+still have seats and one to six of them, and the whole booking runs in a single
+transaction: the seats are counted and the tickets written together, so two
+people tapping at once with one seat left cannot both get through. A refusal
+("This ticket type just sold out.") rolls back and writes nothing.
+
+Each ticket carries its own code: 128 bits of randomness in Crockford base32
+with dashes, which is the string the QR image will hold. The code is shown on
+the event page straight after booking; the ticket page that draws the QR image
+comes with the rest of week 3.
+
 ## Tests
 
 `npm test` runs the automated tests with Vitest. They use a separate SQLite
@@ -153,6 +165,11 @@ type, and an admin can see and edit any event.
 - **Publishing (US-05)**: the blocker list, publishing with no ticket types,
 publishing an event that has already started, publishing a complete draft, and
 refusing to publish a cancelled one.
+- **Booking (BR-03, BR-04)**: one ticket, three in a single booking, more than
+the seats left refused with nothing written, selling the last seat and then a
+sold-out refusal, more than six refused, an event that is not on sale, a ticket
+type from another event, the event-level backstop when the event itself is full,
+and a cancelled ticket returning its seat.
 
 ## Database
 
