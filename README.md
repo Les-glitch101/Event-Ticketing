@@ -99,18 +99,19 @@ a URL typed by hand gets the same answer as a missing link.
 | --- | --- | --- |
 | Visitor | The public event list and event pages, read only, with a sign-in prompt in place of the booking form | `/tickets`, `/organiser`, `/admin` |
 | Attendee | Their own tickets at `/tickets`, each ticket page, the booking form, cancellation. Only tickets they hold, because the attendee id is part of every query | `/organiser` and `/admin` are redirected home |
-| Organiser | Everything an attendee sees, plus `/organiser` (their own events), ticket types, publishing, cancellation, check-in and the dashboard for their own events. Another organiser's event is a 404 | `/admin` is redirected home |
-| Admin | Everything, plus `/admin`: every account and role, deactivation, and every event whichever organiser owns it. `/organiser` lists all events under the label "All events" | Nothing in the app; an admin still cannot change their own role or deactivate themselves |
+| Organiser | `/organiser` with their own events, ticket types, publishing, cancellation, check-in and the dashboard for their own events. Another organiser's event is a 404 | Booking, `/tickets` and `/admin`; booking and ticket pages redirect home |
+| Admin | `/admin`: every account and role, deactivation, and every event whichever organiser owns it. `/organiser` lists all events under the label "All events" | Booking and `/tickets`; also changing their own role or deactivating themselves |
 
 Two decisions worth naming, because they look like holes until you see the plan:
 
-- **Organisers can buy tickets.** The plan's role table gives an organiser
-  "everything an attendee can", and US-10 says an organiser looking at the
-  ticket list sees only the tickets they bought themselves. Booking is part of
-  the organiser role on purpose, not an oversight, and `tests/roles.test.ts`
-  holds that behaviour instead of leaving it to the next person's judgement.
-  Making it attendee-only would be a few lines in `lib/booking.ts` and a change
-  to US-10, which is not what the plan says.
+- **Booking belongs to attendees.** The brief lists reserving under attendees
+  and event creation plus the dashboard under organisers, so an organiser or an
+  admin has no booking form and no `/tickets` link, and `lib/booking.ts` refuses
+  the role outright rather than trusting the missing form. An earlier version of
+  the plan's role table said an organiser inherits everything an attendee can;
+  that line contradicted the brief and has been corrected. A user whose role
+  changes keeps the tickets they already hold in the database, but the attendee
+  screens are no longer theirs to open.
 - **An admin is not an organiser with extra buttons.** The admin still goes
   through the same event functions, which is why a cancelled event, ticket
   counts and check-in behave identically whoever is signed in; the only bypass
@@ -368,9 +369,8 @@ no-op.
   an admin allowed.
 - **Roles**: an attendee refused event creation, check-in and the dashboard even
   for a published event, an attendee seeing no events in the organiser list, an
-  organiser and an admin allowed to buy a ticket (the plan's role table), the
-  seller not inheriting the tickets, and one attendee's ticket staying out of
-  another attendee's list.
+  organiser and an admin refused a booking at the rule, and one attendee's ticket
+  staying out of another attendee's list.
 - **Saved ticket (US-13)**: the download file names follow the code with the
   dashes removed, with `ticket-code.png` and `ticket-code.pdf` as fallbacks; and
   the generated PDF is checked for its header, trailer, its five objects and a

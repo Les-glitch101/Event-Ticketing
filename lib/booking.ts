@@ -16,6 +16,12 @@ export async function bookTickets(
   ticketTypeId: string,
   quantity: number,
 ) {
+  // The brief gives reserving to attendees: an organiser creates the event and
+  // runs the door, an admin runs the accounts. Neither is buying a seat here.
+  if (user.role !== "attendee") {
+    throw new RuleError("Only attendees can reserve tickets.");
+  }
+
   if (!Number.isInteger(quantity) || quantity < 1) {
     throw new RuleError("Book at least one ticket.");
   }

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { requireSignedIn } from "@/lib/access";
+import { requireAttendee } from "@/lib/access";
 import { cancelTicketAction } from "@/lib/actions/tickets";
 import { formatRand, formatWhen } from "@/lib/datetime";
 import { listMyTickets } from "@/lib/tickets";
@@ -86,7 +86,7 @@ function TicketCard({ ticket }: { ticket: Ticket }) {
 }
 
 export default async function MyTicketsPage({ searchParams }: PageProps) {
-  const user = await requireSignedIn();
+  const user = await requireAttendee();
   const { cancelled, problem } = await searchParams;
   const tickets = await listMyTickets(user);
 

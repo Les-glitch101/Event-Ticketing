@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { TicketDownload } from "@/components/ticket-download";
-import { requireSignedIn } from "@/lib/access";
+import { requireAttendee } from "@/lib/access";
 import { cancelTicketAction } from "@/lib/actions/tickets";
 import { formatRand, formatWhen } from "@/lib/datetime";
 import { ticketQrDataUrl } from "@/lib/qr";
@@ -33,7 +33,7 @@ type PageProps = {
 
 export default async function TicketPage({ params }: PageProps) {
   const { code } = await params;
-  const user = await requireSignedIn();
+  const user = await requireAttendee();
 
   // Scoped by attendee id inside the query, so another person's code is a 404
   // rather than a page that says "not yours".

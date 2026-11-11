@@ -69,38 +69,32 @@ describe("attendees are kept out of organiser and admin work", () => {
   });
 });
 
-// The plan's role table gives an organiser "everything an attendee can", and
-// US-10 says an organiser looking at the ticket list sees only the tickets they
-// bought themselves. Booking is therefore in scope for organisers, and these
-// tests hold that decision rather than leaving it to whoever reads the form next.
-describe("organisers and admins may buy tickets", () => {
-  it("lets an organiser book on another organiser's event", async () => {
+// The brief gives reserving to attendees. An organiser creates the event and an
+// admin runs the accounts, so neither buys a seat; the rule refuses them rather
+// than relying on the booking form being absent.
+describe("reserving is an attendee action", () => {
+  it("refuses an organiser, even on another organiser's event", async () => {
     const seller = await makeUser("organiser");
     const buyer = await makeUser("organiser");
     const event = await makeEvent(seller, { status: "published" });
     const type = await makeType(event.id, { quantity: 5 });
 
-    const [ticket] = await bookTickets(buyer, event.id, type.id, 1);
-
-    const row = await prisma.ticket.findUnique({ where: { id: ticket.id } });
-    expect(row?.attendeeId).toBe(buyer.id);
-    expect((await listMyTickets(buyer)).map((item) => item.code)).toEqual([
-      ticket.code,
-    ]);
-    // The organiser selling the tickets does not inherit them.
-    expect(await listMyTickets(seller)).toEqual([]);
+    await expect(bookTickets(buyer, event.id, type.id, 1)).rejects.toThrow(
+      /Only attendees/,
+    );
+    expect(await prisma.ticket.count()).toBe(0);
   });
 
-  it("lets an admin book like anyone signed in", async () => {
+  it("refuses an admin", async () => {
     const organiser = await makeUser("organiser");
     const admin = await makeUser("admin");
     const event = await makeEvent(organiser, { status: "published" });
     const type = await makeType(event.id, { quantity: 5 });
 
-    const [ticket] = await bookTickets(admin, event.id, type.id, 1);
-    const row = await prisma.ticket.findUnique({ where: { id: ticket.id } });
-
-    expect(row?.attendeeId).toBe(admin.id);
+    await expect(bookTickets(admin, event.id, type.id, 1)).rejects.toThrow(
+      /Only attendees/,
+    );
+    expect(await prisma.ticket.count()).toBe(0);
   });
 });
 

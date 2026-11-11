@@ -168,13 +168,19 @@ export default async function EventPage({ params, searchParams }: PageProps) {
             This event is sold out. Seats come back if someone cancels, so it is
             worth another look closer to the night.
           </p>
-        ) : user ? (
+        ) : user?.role === "attendee" ? (
           <BookTicketForm
             action={bookTicketsAction}
             eventId={event.id}
             types={types}
             max={MAX_TICKETS_PER_BOOKING}
           />
+        ) : user ? (
+          <p className="hint">
+            You are signed in as {user.role}. Reserving a seat is an attendee
+            action, so there is no booking form here. An organiser creates and
+            runs events; an admin runs accounts.
+          </p>
         ) : (
           <>
             <p className="hint">

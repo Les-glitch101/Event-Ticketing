@@ -28,6 +28,20 @@ export async function requireManager(): Promise<SessionUser> {
   return user;
 }
 
+// Booking, tickets and cancellation are the attendee's side. An organiser or an
+// admin reaching for them is sent home, the same way an attendee is sent home
+// from the organiser screens. The rules behind these pages check the role too.
+export async function requireAttendee(): Promise<SessionUser> {
+  const user = await getCurrentUser();
+  if (!user) {
+    redirect("/signin");
+  }
+  if (user.role !== "attendee") {
+    redirect("/");
+  }
+  return user;
+}
+
 // US-22 and US-23. The admin screens are the one place a manager is not enough.
 export async function requireAdmin(): Promise<SessionUser> {
   const user = await getCurrentUser();

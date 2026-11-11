@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { requireSignedIn } from "@/lib/access";
+import { requireAttendee } from "@/lib/access";
 import { bookTickets } from "@/lib/booking";
 import { cancelMyTicket } from "@/lib/cancellation";
 import type { BookingState } from "@/lib/booking-types";
@@ -14,7 +14,7 @@ export async function bookTicketsAction(
   _previous: BookingState,
   formData: FormData,
 ): Promise<BookingState> {
-  const user = await requireSignedIn();
+  const user = await requireAttendee();
   const eventId = String(formData.get("eventId") ?? "");
   const raw = {
     ticketTypeId: String(formData.get("ticketTypeId") ?? ""),
@@ -52,7 +52,7 @@ export async function bookTicketsAction(
 // state. The button is only drawn on a valid ticket, but the rule is what
 // actually decides.
 export async function cancelTicketAction(formData: FormData) {
-  const user = await requireSignedIn();
+  const user = await requireAttendee();
   const ticketId = String(formData.get("ticketId") ?? "");
 
   let code: string;
