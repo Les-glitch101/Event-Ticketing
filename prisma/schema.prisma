@@ -18,6 +18,7 @@ model User {
   email        String   @unique
   passwordHash String
   role         String   @default("attendee")
+  isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
 
   organisedEvents Event[]   @relation("EventOrganiser")

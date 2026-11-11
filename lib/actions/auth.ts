@@ -106,6 +106,15 @@ export async function signInAction(
     return { error: GENERIC_SIGN_IN_ERROR, fields: { email } };
   }
 
+  // US-22. The password was right, so naming the reason tells the account
+  // holder what happened without telling a stranger which emails exist.
+  if (!user.isActive) {
+    return {
+      error: "This account has been deactivated. Ask an admin to reactivate it.",
+      fields: { email },
+    };
+  }
+
   await setSessionCookie(user.id);
   redirect("/");
 }

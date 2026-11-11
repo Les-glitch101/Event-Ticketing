@@ -91,8 +91,19 @@ export async function clearSessionCookie() {
   store.delete(COOKIE_NAME);
 }
 
+// US-22: an account that an admin deactivated is treated as signed out, even
+// with a cookie that has not expired yet. The token stays valid; the account it
+// points at is what stops being accepted.
+export async function findActiveUser(userId: string): Promise<SessionUser | null> {
+  return prisma.user.findFirst({
+    where: { id: userId, isActive: true },
+    select: { id: true, name: true, email: true, role: true },
+  });
+}
+
 // The account is re-read from the database on every request, so deleting a user
-// ends their session immediately rather than when the cookie expires.
+// ends their session immediately rather than when the cookie expires, and a role
+// change takes effect on the next request rather than the next sign-in.
 export async function getCurrentUser(): Promise<SessionUser | null> {
   const store = await cookies();
   const token = store.get(COOKIE_NAME)?.value;
@@ -105,8 +116,5 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
     return null;
   }
 
-  return prisma.user.findUnique({
-    where: { id: payload.sub },
-    select: { id: true, name: true, email: true, role: true },
-  });
+  return findActiveUser(payload.sub);
 }

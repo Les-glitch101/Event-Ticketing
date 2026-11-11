@@ -16,8 +16,8 @@ and booking are in place: an organiser creates an event as a draft, adds ticket
 types under the capacity rule, publishes or cancels it, and a signed-in attendee
 reserves one to six tickets of a type and sees them at `/tickets`. The ticket
 page with its QR image, attendee cancellation with the 48-hour cut-off, and the
-organiser check-in page with its camera scanner and the per-event dashboard are
-all in place. The admin screens, the report and the video remain, in the order
+organiser check-in page with its camera scanner, the per-event dashboard and the
+admin screens are all in place. The report and the video remain, in the order
 laid out in the project plan.
 
 ## Stack
@@ -254,6 +254,27 @@ organiser's view of one event (US-20 and US-21).
 - One grouped query supplies the per-type counts instead of a count per type, so
   the page does not slow down as ticket types are added.
 
+## Admin
+
+`/admin` is only reachable by an admin; the link appears in the header for that
+role, and the page redirects anyone else home rather than showing a 403.
+
+- **Roles (US-22)**: every account is listed with a role selector. The role is
+  re-read from the database on each request, so a promotion or demotion takes
+  effect on the person's next click rather than their next sign-in.
+- **Deactivation (US-22)**: a deactivated account cannot sign in, and a session
+  cookie issued before deactivation stops working, because every request loads
+  the account and an inactive one resolves to nobody. The row, its tickets and
+  its scans stay, so deactivation is reversible and history is not broken.
+- An admin cannot change their own role or deactivate themselves, which is the
+  simplest way to stop the last admin locking the admin screens.
+- **Any event (US-23)**: every organiser's events are listed with the sale count.
+  Cancelling one stops sales and check-in and marks its valid tickets cancelled;
+  used tickets keep their check-in record. It shares `cancelEventRecord` with the
+  organiser's own cancel, so the two paths cannot drift apart.
+- None of this is hidden-button-only: the rules are checked in `lib/admin.ts`, so
+  a form posted by hand gets the same refusal as a missing button.
+
 ## Tests
 
 `npm test` runs the automated tests with Vitest. They use a separate SQLite
@@ -292,6 +313,13 @@ no-op.
   outside one, and the wording for a refused permission, a missing camera, a
   busy camera, an unexpected failure and a start that never answers — each of
   which still points at the typed code.
+- **Admin (US-22, US-23)**: an attendee and an organiser refused every admin
+  action, a role saved and an unknown role refused, a missing user refused, an
+  admin stopped from changing their own role or deactivating themselves, a
+  deactivated account no longer resolving as a session and coming back on
+  reactivation, another organiser's event cancelled with its valid tickets and
+  used ones untouched, a second cancel changing nothing, and the organiser's own
+  cancel still working through the shared transaction.
 - **Dashboard (US-20, US-21)**: sold, checked in and remaining across an event,
   revenue at two different prices, the per-type breakdown, cancelled tickets
   excluded from sold and revenue but counted apart, an empty event reading zero,

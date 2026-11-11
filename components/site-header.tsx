@@ -24,6 +24,11 @@ export async function SiteHeader() {
                   My events
                 </Link>
               ) : null}
+              {user.role === "admin" ? (
+                <Link className="btn btn-quiet" href="/admin">
+                  Admin
+                </Link>
+              ) : null}
               <span className="who">
                 {user.name}
                 <span className="tag">{user.role}</span>

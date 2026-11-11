@@ -302,7 +302,21 @@ export async function publishEvent(user: SessionUser, eventId: string) {
 
 // BR-13: an event is cancelled, never deleted, because a used ticket has to
 // keep pointing at something. The tickets are marked cancelled so they stop
-// working at the door, and every row stays.
+// working at the door, and every row stays. Shared by the organiser's own
+// cancel and the admin's, so the two cannot drift apart.
+export async function cancelEventRecord(eventId: string) {
+  await prisma.$transaction(async (tx) => {
+    await tx.event.update({
+      where: { id: eventId },
+      data: { status: "cancelled" },
+    });
+    await tx.ticket.updateMany({
+      where: { eventId, status: "valid" },
+      data: { status: "cancelled" },
+    });
+  });
+}
+
 export async function cancelEvent(user: SessionUser, eventId: string) {
   const event = await findOwnedEvent(user, eventId);
   if (!event) {
@@ -312,17 +326,7 @@ export async function cancelEvent(user: SessionUser, eventId: string) {
     return event.id;
   }
 
-  await prisma.$transaction(async (tx) => {
-    await tx.event.update({
-      where: { id: event.id },
-      data: { status: "cancelled" },
-    });
-    await tx.ticket.updateMany({
-      where: { eventId: event.id, status: "valid" },
-      data: { status: "cancelled" },
-    });
-  });
-
+  await cancelEventRecord(event.id);
   return event.id;
 }
 

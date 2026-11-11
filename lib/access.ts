@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 
+import { isAdmin } from "@/lib/admin";
 import { isManager } from "@/lib/events";
 import { getCurrentUser, type SessionUser } from "@/lib/session";
 
@@ -22,6 +23,18 @@ export async function requireManager(): Promise<SessionUser> {
     redirect("/signin");
   }
   if (!isManager(user)) {
+    redirect("/");
+  }
+  return user;
+}
+
+// US-22 and US-23. The admin screens are the one place a manager is not enough.
+export async function requireAdmin(): Promise<SessionUser> {
+  const user = await getCurrentUser();
+  if (!user) {
+    redirect("/signin");
+  }
+  if (!isAdmin(user)) {
     redirect("/");
   }
   return user;

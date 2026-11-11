@@ -127,6 +127,24 @@ table.data tfoot td {
   font-weight: 700;
 }
 
+/* admin */
+.table-form {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  margin: 0;
+}
+
+.table-form select {
+  padding: 0.3rem 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #ffffff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9rem;
+}
+
 code {
   padding: 0.1rem 0.3rem;
   border-radius: 4px;
