@@ -11,14 +11,13 @@ scan.
 
 ## Current state
 
-Week 2, days 1 and 2. The database, the seed data, accounts, the organiser side
-and booking are in place: an organiser creates an event as a draft, adds ticket
-types under the capacity rule, publishes or cancels it, and a signed-in attendee
-reserves one to six tickets of a type and sees them at `/tickets`. The ticket
-page with its QR image, attendee cancellation with the 48-hour cut-off, and the
-organiser check-in page with its camera scanner, the per-event dashboard and the
-admin screens are all in place. The report and the video remain, in the order
-laid out in the project plan.
+Week 4 of the build. Every core-scope story is in place: accounts and roles, the
+organiser's events and ticket types under the capacity rule, booking in one
+transaction, the ticket page with its QR image, save-as-PNG and print, attendee
+cancellation with the 48-hour cut-off, phone check-in with a camera scanner and
+a typed-code fallback, the per-event dashboard and the admin screens. What
+remains is delivery: the technical report, the manual test table, the demo video
+and the live presentation.
 
 ## Stack
 
@@ -144,9 +143,9 @@ people tapping at once with one seat left cannot both get through. A refusal
 ("This ticket type just sold out.") rolls back and writes nothing.
 
 Each ticket carries its own code: 128 bits of randomness in Crockford base32
-with dashes, which is the string the QR image will hold. The code is shown on
-the event page straight after booking; the ticket page that draws the QR image
-comes with the rest of week 3.
+with dashes, which is the string the QR image holds. The code is shown on the
+event page straight after booking, and again on `/tickets/[code]`, which draws
+the QR image.
 
 `/tickets` is the attendee's own record: every ticket they hold, split into
 upcoming and past, with valid, used and cancelled shown by a badge, the code
@@ -161,6 +160,13 @@ so the page needs no JavaScript to draw it. The lookup is scoped by attendee id
 as well as code, so another person's code is a 404 rather than a page that says
 it belongs to someone else. Only a valid ticket shows a QR; a used one shows
 when it went through, and a cancelled one says it will be refused.
+
+A valid ticket can also be **saved as a PNG** of its details and QR, and
+**printed** through the browser. Neither touches the server: the PNG is drawn on
+a canvas from the same QR data URL, and a print stylesheet drops the header, the
+buttons and the cancellation block so the ticket is what comes out of the
+printer. Both survive a loss of signal at the door, which is the point of having
+the ticket on the phone in the first place.
 
 ### Cancelling a ticket
 
@@ -182,7 +188,7 @@ and the ticket page. The rule lives in `lib/cancellation.ts`:
 ## Check-in
 
 `/organiser/events/[id]/checkin` is the door, linked from the manage screen of a
-published event. Staff type a code; the camera comes later.
+published event. Staff type a code or scan it with the camera.
 
 - **US-15**: the code is normalised before lookup, so dashes, spaces and case do
   not matter. Both the bare and the dashed form are tried, which also covers the
@@ -326,6 +332,9 @@ no-op.
   accepted scans newest first with attendee, type and scanner, refused scans
   left out, the twenty-scan cap with its ordering, another organiser refused and
   an admin allowed.
+- **Saved ticket (US-13)**: the download file name follows the code with the
+  dashes removed, and falls back to `ticket-code.png` when there is nothing
+  usable in the code.
 - **My tickets (US-10)**: only the signed-in user's tickets come back, an
 organiser does not inherit the tickets sold for their event, cancelled and used
 tickets stay in the list, and the order follows the event start.
@@ -352,6 +361,7 @@ Seeded values:
 | Column             | Allowed values                                                     |
 | ------------------ | ------------------------------------------------------------------ |
 | `users.role`       | `attendee`, `organiser`, `admin`                                   |
+| `users.isActive`   | `true` (signs in), `false` (deactivated, sessions refused)         |
 | `events.status`    | `draft`, `published`, `cancelled`                                  |
 | `tickets.status`   | `valid`, `cancelled`, `used`                                       |
 | `check_ins.result` | `accepted`, `already_used`, `cancelled`, `unknown`, `wrong_event`, `outside_window` |
@@ -370,8 +380,10 @@ window and the single-use check-in are written in this repository.
 | bcryptjs       | Password hashing                     | MIT        |
 | typescript     | Types                                | Apache-2.0 |
 | tsx            | Running the seed script              | MIT        |
+| zod            | Server-side validation of every form | MIT        |
 | qrcode         | Drawing the QR image for a ticket    | MIT        |
 | jsqr           | Reading a QR code from the camera    | Apache-2.0 |
+| vitest         | Running the automated tests          | MIT        |
 
 ## AI and copied code
 

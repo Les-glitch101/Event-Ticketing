@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { TicketDownload } from "@/components/ticket-download";
 import { requireSignedIn } from "@/lib/access";
 import { cancelTicketAction } from "@/lib/actions/tickets";
 import { formatRand, formatWhen } from "@/lib/datetime";
@@ -80,6 +81,18 @@ export default async function TicketPage({ params }: PageProps) {
             height={240}
           />
           <p className="ticket-code">{ticket.code}</p>
+          <TicketDownload
+            card={{
+              eventTitle: ticket.event.title,
+              when: formatWhen(ticket.event.startsAt),
+              venue: ticket.event.venue,
+              typeName: ticket.ticketType.name,
+              price: formatRand(ticket.ticketType.priceCents),
+              attendeeName: user.name,
+              code: ticket.code,
+              qr,
+            }}
+          />
           <p className="hint">
             The door scans this once. Keep it to yourself: a screenshot of it is
             the ticket.

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { ticketFileName } from "@/lib/ticket-image";
 import { findMyTicket } from "@/lib/tickets";
 
 import { makeEvent, makeTicket, makeType, makeUser, resetDb } from "./helpers";
@@ -62,5 +63,18 @@ describe("ticket page lookup (US-12)", () => {
 
     const found = await findMyTicket(attendee, ticket.code);
     expect(found?.status).toBe("cancelled");
+  });
+});
+
+describe("saved ticket file name (US-13)", () => {
+  it("names the file after the code, without the dashes", () => {
+    expect(ticketFileName("TIX7K4M9Q2XR")).toBe("ticket-TIX7K4M9Q2XR.png");
+    expect(ticketFileName("8W2E-9ZMY-T7H4-X5VF-QXGF-BC0H-GC")).toBe(
+      "ticket-8W2E9ZMYT7H4X5VFQXGFBC0HGC.png",
+    );
+  });
+
+  it("falls back to a usable name when the code has no letters or digits", () => {
+    expect(ticketFileName("----")).toBe("ticket-code.png");
   });
 });

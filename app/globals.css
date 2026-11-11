@@ -501,6 +501,36 @@ code {
   max-width: 22rem;
 }
 
+.ticket-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: center;
+}
+
+/* US-13: the ticket, and nothing around it, on paper or as a PDF. */
+@media print {
+  .site-header,
+  .crumb,
+  .ticket-actions,
+  .actions,
+  details,
+  form,
+  .hint {
+    display: none !important;
+  }
+
+  .page {
+    width: auto;
+    padding: 0;
+  }
+
+  .ticket-pass {
+    border: 1px solid #000000;
+    break-inside: avoid;
+  }
+}
+
 /* check-in */
 .scan-input {
   font-family: ui-monospace, Menlo, Consolas, monospace;
