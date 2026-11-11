@@ -21,7 +21,7 @@ export async function SiteHeader() {
               </Link>
               {user.role === "organiser" || user.role === "admin" ? (
                 <Link className="btn btn-quiet" href="/organiser">
-                  My events
+                  {user.role === "admin" ? "All events" : "My events"}
                 </Link>
               ) : null}
               {user.role === "admin" ? (

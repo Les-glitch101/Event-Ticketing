@@ -21,6 +21,8 @@ const STATUS_LABEL: Record<string, string> = {
 export default async function OrganiserPage() {
   const user = await requireManager();
   const events = await listMyEvents(user);
+  // An admin reaches every event, so the same page must not call that "my".
+  const admin = user.role === "admin";
 
   const sold = await prisma.ticket.groupBy({
     by: ["eventId"],
@@ -36,11 +38,12 @@ export default async function OrganiserPage() {
     <main className="page">
       <div className="panel-head">
         <div>
-          <p className="eyebrow">Organiser</p>
-          <h1>My events</h1>
+          <p className="eyebrow">{admin ? "Admin" : "Organiser"}</p>
+          <h1>{admin ? "All events" : "My events"}</h1>
           <p className="lede">
-            A draft stays invisible to attendees. Only your own events appear
-            here, enforced in the queries rather than hidden on the page.
+            {admin
+              ? "Every event, whichever organiser owns it, because an admin reaches them all. The admin screen is where accounts and roles are managed."
+              : "A draft stays invisible to attendees. Only your own events appear here, enforced in the queries rather than hidden on the page."}
           </p>
         </div>
         <Link className="btn" href="/organiser/events/new">

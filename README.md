@@ -90,6 +90,32 @@ wrong, so the form cannot be used to discover which addresses have accounts.
 There are two organisers on purpose. Rule BR-12 says an organiser only reaches
 their own events, and that is hard to demonstrate with one of them.
 
+## Who sees what
+
+The role boundary is enforced in the data layer as well as in the navigation, so
+a URL typed by hand gets the same answer as a missing link.
+
+| Role | Sees | Cannot reach |
+| --- | --- | --- |
+| Visitor | The public event list and event pages, read only, with a sign-in prompt in place of the booking form | `/tickets`, `/organiser`, `/admin` |
+| Attendee | Their own tickets at `/tickets`, each ticket page, the booking form, cancellation. Only tickets they hold, because the attendee id is part of every query | `/organiser` and `/admin` are redirected home |
+| Organiser | Everything an attendee sees, plus `/organiser` (their own events), ticket types, publishing, cancellation, check-in and the dashboard for their own events. Another organiser's event is a 404 | `/admin` is redirected home |
+| Admin | Everything, plus `/admin`: every account and role, deactivation, and every event whichever organiser owns it. `/organiser` lists all events under the label "All events" | Nothing in the app; an admin still cannot change their own role or deactivate themselves |
+
+Two decisions worth naming, because they look like holes until you see the plan:
+
+- **Organisers can buy tickets.** The plan's role table gives an organiser
+  "everything an attendee can", and US-10 says an organiser looking at the
+  ticket list sees only the tickets they bought themselves. Booking is part of
+  the organiser role on purpose, not an oversight, and `tests/roles.test.ts`
+  holds that behaviour instead of leaving it to the next person's judgement.
+  Making it attendee-only would be a few lines in `lib/booking.ts` and a change
+  to US-10, which is not what the plan says.
+- **An admin is not an organiser with extra buttons.** The admin still goes
+  through the same event functions, which is why a cancelled event, ticket
+  counts and check-in behave identically whoever is signed in; the only bypass
+  is the ownership scope.
+
 ## Organiser screens
 
 Signed in as an organiser, `/organiser` lists only that organiser's events.
@@ -340,6 +366,11 @@ no-op.
   accepted scans newest first with attendee, type and scanner, refused scans
   left out, the twenty-scan cap with its ordering, another organiser refused and
   an admin allowed.
+- **Roles**: an attendee refused event creation, check-in and the dashboard even
+  for a published event, an attendee seeing no events in the organiser list, an
+  organiser and an admin allowed to buy a ticket (the plan's role table), the
+  seller not inheriting the tickets, and one attendee's ticket staying out of
+  another attendee's list.
 - **Saved ticket (US-13)**: the download file names follow the code with the
   dashes removed, with `ticket-code.png` and `ticket-code.pdf` as fallbacks; and
   the generated PDF is checked for its header, trailer, its five objects and a
