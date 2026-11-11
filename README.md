@@ -161,12 +161,20 @@ as well as code, so another person's code is a 404 rather than a page that says
 it belongs to someone else. Only a valid ticket shows a QR; a used one shows
 when it went through, and a cancelled one says it will be refused.
 
-A valid ticket can also be **saved as a PNG** of its details and QR, and
-**printed** through the browser. Neither touches the server: the PNG is drawn on
-a canvas from the same QR data URL, and a print stylesheet drops the header, the
-buttons and the cancellation block so the ticket is what comes out of the
-printer. Both survive a loss of signal at the door, which is the point of having
-the ticket on the phone in the first place.
+A valid ticket can also be **saved as a PNG** of its details and QR, **saved as
+a PDF**, and **printed** through the browser. None of it touches the server,
+which is the point of having the ticket on the phone: all three work with no
+signal at the door.
+
+- The card is drawn once on a canvas, so the PNG, the PDF and the printed sheet
+  cannot drift apart.
+- The PNG downloads as `ticket-<CODE>.png`; the PDF as the same name with `.pdf`.
+- The PDF is written in this repository rather than by a library: one A4 page,
+  five objects, the drawing as a JPEG and a cross-reference table. It is a few
+  dozen lines for one page, and it keeps the dependency list honest.
+- The print stylesheet drops the header, the buttons and the cancellation block,
+  so the browser's print dialog puts the ticket on paper — or saves it as a PDF
+  itself, if that is the route you prefer.
 
 ### Cancelling a ticket
 
@@ -332,9 +340,10 @@ no-op.
   accepted scans newest first with attendee, type and scanner, refused scans
   left out, the twenty-scan cap with its ordering, another organiser refused and
   an admin allowed.
-- **Saved ticket (US-13)**: the download file name follows the code with the
-  dashes removed, and falls back to `ticket-code.png` when there is nothing
-  usable in the code.
+- **Saved ticket (US-13)**: the download file names follow the code with the
+  dashes removed, with `ticket-code.png` and `ticket-code.pdf` as fallbacks; and
+  the generated PDF is checked for its header, trailer, its five objects and a
+  cross-reference table whose offsets each point at the object they describe.
 - **My tickets (US-10)**: only the signed-in user's tickets come back, an
 organiser does not inherit the tickets sold for their event, cancelled and used
 tickets stay in the list, and the order follows the event start.

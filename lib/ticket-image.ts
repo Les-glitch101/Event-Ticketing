@@ -1,6 +1,6 @@
 // US-13. The ticket page draws the QR on screen; this turns the same code and
-// details into a PNG the attendee can keep, so a lost connection at the door
-// does not mean a lost ticket.
+// details into a PNG or a one-page PDF the attendee can keep, so a lost
+// connection at the door does not mean a lost ticket.
 export type TicketCard = {
   eventTitle: string;
   when: string;
@@ -15,12 +15,21 @@ export type TicketCard = {
 const WIDTH = 720;
 const HEIGHT = 1000;
 
+// A4 in points, which is what a printer and a PDF viewer both expect.
+const PAGE_WIDTH = 595.28;
+const PAGE_HEIGHT = 841.89;
+const MARGIN = 40;
+
 // The code is the ticket's identity, so it is the file name. Anything that is
 // not a letter or a digit is dropped rather than replaced, which keeps Windows
 // and macOS from disagreeing about the result.
 export function ticketFileName(code: string) {
   const safe = code.replace(/[^a-z0-9]/gi, "").toUpperCase();
   return `ticket-${safe || "code"}.png`;
+}
+
+export function ticketPdfFileName(code: string) {
+  return ticketFileName(code).replace(/\.png$/, ".pdf");
 }
 
 function wrap(
@@ -56,7 +65,12 @@ function loadImage(source: string): Promise<HTMLImageElement> {
   });
 }
 
-export async function renderTicketPng(card: TicketCard): Promise<Blob> {
+// One drawing routine, so the PNG, the PDF and anything printed cannot drift
+// apart. It is the size of a phone screen rather than A4, because the first
+// place this card is shown is a phone.
+export async function renderTicketCanvas(
+  card: TicketCard,
+): Promise<HTMLCanvasElement> {
   const canvas = document.createElement("canvas");
   canvas.width = WIDTH;
   canvas.height = HEIGHT;
@@ -118,6 +132,11 @@ export async function renderTicketPng(card: TicketCard): Promise<Blob> {
     top + size + 94,
   );
 
+  return canvas;
+}
+
+export async function renderTicketPng(card: TicketCard): Promise<Blob> {
+  const canvas = await renderTicketCanvas(card);
   const blob = await new Promise<Blob | null>((resolve) => {
     canvas.toBlob(resolve, "image/png");
   });
@@ -125,4 +144,99 @@ export async function renderTicketPng(card: TicketCard): Promise<Blob> {
     throw new Error("The browser refused to save the ticket image.");
   }
   return blob;
+}
+
+const encoder = new TextEncoder();
+
+// A minimal PDF is a header, a handful of numbered objects, a cross-reference
+// table of their byte offsets, and a trailer. Writing it here avoids adding a
+// PDF library for one page that is a JPEG of the ticket.
+export function buildTicketPdf(
+  jpeg: Uint8Array,
+  imageWidth = WIDTH,
+  imageHeight = HEIGHT,
+): Uint8Array {
+  const scale = Math.min(
+    (PAGE_WIDTH - MARGIN * 2) / imageWidth,
+    (PAGE_HEIGHT - MARGIN * 2) / imageHeight,
+  );
+  const drawWidth = imageWidth * scale;
+  const drawHeight = imageHeight * scale;
+  const x = (PAGE_WIDTH - drawWidth) / 2;
+  const y = (PAGE_HEIGHT - drawHeight) / 2;
+
+  const content = encoder.encode(
+    `q\n${drawWidth.toFixed(2)} 0 0 ${drawHeight.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm\n/Im0 Do\nQ\n`,
+  );
+
+  const parts: Uint8Array[] = [encoder.encode("%PDF-1.4\n")];
+  const offsets: number[] = [];
+  let length = parts[0].length;
+
+  const add = (chunk: Uint8Array) => {
+    parts.push(chunk);
+    length += chunk.length;
+  };
+
+  const startObject = (id: number) => {
+    offsets[id] = length;
+    add(encoder.encode(`${id} 0 obj\n`));
+  };
+
+  startObject(1);
+  add(encoder.encode("<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"));
+
+  startObject(2);
+  add(encoder.encode("<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"));
+
+  startObject(3);
+  add(
+    encoder.encode(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n`,
+    ),
+  );
+
+  startObject(4);
+  add(
+    encoder.encode(
+      `<< /Type /XObject /Subtype /Image /Width ${imageWidth} /Height ${imageHeight} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`,
+    ),
+  );
+  add(jpeg);
+  add(encoder.encode("\nendstream\nendobj\n"));
+
+  startObject(5);
+  add(encoder.encode(`<< /Length ${content.length} >>\nstream\n`));
+  add(content);
+  add(encoder.encode("endstream\nendobj\n"));
+
+  const xrefOffset = length;
+  let xref = "xref\n0 6\n0000000000 65535 f \n";
+  for (let id = 1; id <= 5; id += 1) {
+    xref += `${String(offsets[id]).padStart(10, "0")} 00000 n \n`;
+  }
+  xref += `trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+  add(encoder.encode(xref));
+
+  const pdf = new Uint8Array(length);
+  let cursor = 0;
+  for (const part of parts) {
+    pdf.set(part, cursor);
+    cursor += part.length;
+  }
+  return pdf;
+}
+
+export async function renderTicketPdf(card: TicketCard): Promise<Blob> {
+  const canvas = await renderTicketCanvas(card);
+  const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
+  const base64 = dataUrl.split(",")[1] ?? "";
+  const binary = atob(base64);
+  const jpeg = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    jpeg[i] = binary.charCodeAt(i);
+  }
+
+  const pdf = buildTicketPdf(jpeg, canvas.width, canvas.height);
+  return new Blob([pdf.buffer as ArrayBuffer], { type: "application/pdf" });
 }

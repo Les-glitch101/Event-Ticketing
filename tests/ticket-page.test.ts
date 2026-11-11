@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { ticketFileName } from "@/lib/ticket-image";
+import { ticketFileName, ticketPdfFileName } from "@/lib/ticket-image";
 import { findMyTicket } from "@/lib/tickets";
 
 import { makeEvent, makeTicket, makeType, makeUser, resetDb } from "./helpers";
@@ -76,5 +76,10 @@ describe("saved ticket file name (US-13)", () => {
 
   it("falls back to a usable name when the code has no letters or digits", () => {
     expect(ticketFileName("----")).toBe("ticket-code.png");
+  });
+
+  it("gives the PDF its own extension from the same code", () => {
+    expect(ticketPdfFileName("TIX7K4M9Q2XR")).toBe("ticket-TIX7K4M9Q2XR.pdf");
+    expect(ticketPdfFileName("----")).toBe("ticket-code.pdf");
   });
 });
