@@ -33,6 +33,7 @@ export default async function CheckInPage({ params }: PageProps) {
   const now = new Date();
   const open = now >= opensAt && now <= closesAt;
 
+
   return (
     <main className="page">
       <p className="crumb">
@@ -66,7 +67,7 @@ export default async function CheckInPage({ params }: PageProps) {
               : "Publish the event before opening the door. A draft has no tickets to scan."}
           </p>
         </section>
-      ) : (
+      ) : open ? (
         <>
           <section className="panel">
             <h2>Scan a ticket</h2>
@@ -83,6 +84,25 @@ export default async function CheckInPage({ params }: PageProps) {
             refused code can be traced back to a time and an account.
           </p>
         </>
+      ) : (
+        // The door is shut, so there is nothing here to press. Offering the
+        // camera and the code box anyway made them look broken when every
+        // scan was refused; the times below say when they come back.
+        <section className="panel">
+          <h2>
+            {now < opensAt ? "Scanning has not opened yet" : "Scanning closed"}
+          </h2>
+          <p>
+            {now < opensAt
+              ? `The door opens at ${formatWhen(opensAt)}, two hours before the start.`
+              : `The door closed at ${formatWhen(closesAt)}, three hours after the end.`}
+          </p>
+          <p className="hint">
+            The code box and the camera appear while the door is open, from{" "}
+            {formatWhen(opensAt)} until {formatWhen(closesAt)}. A code typed
+            before then would only be refused, so the form is not shown.
+          </p>
+        </section>
       )}
     </main>
   );

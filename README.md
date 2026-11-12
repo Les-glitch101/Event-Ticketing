@@ -251,8 +251,10 @@ published event. Staff type a code or scan it with the camera.
 - **US-18**: cancelled, unknown, wrong event and outside the window each get
   their own sentence, and none of them change the ticket.
 - **US-19**: scanning opens two hours before the start and closes three hours
-  after the end, and the page prints both times whether the window is open or
-  shut.
+  after the end. Outside that window the page shows the opening and closing
+  times instead of the code box and the camera, so nobody is offered a scan that
+  would only be refused; the server action refuses a direct post as well. Inside
+  the window the typed code and the camera appear together.
 
 Every scan against a real ticket is written to `check_ins` with its result, the
 account and the time. A code that was never issued is the one refusal with no log
