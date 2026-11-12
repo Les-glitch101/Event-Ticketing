@@ -42,11 +42,15 @@ export default async function TicketPage({ params }: PageProps) {
     notFound();
   }
 
-  // Only a valid ticket needs a scannable code. A used one has already been
-  // through the door, and a cancelled one would be refused, so neither shows a
-  // QR image that invites a second attempt.
+  // Only a valid ticket for an event still to finish needs a scannable code.
+  // A used one has already been through the door, a cancelled one would be
+  // refused, and a finished event has no door left to open, so none of them
+  // shows a QR image that invites an attempt.
+  const past = ticket.event.endsAt < new Date();
   const qr =
-    ticket.status === "valid" ? await ticketQrDataUrl(ticket.code) : null;
+    ticket.status === "valid" && !past
+      ? await ticketQrDataUrl(ticket.code)
+      : null;
 
   return (
     <main className="page">
@@ -100,7 +104,7 @@ export default async function TicketPage({ params }: PageProps) {
         </section>
       ) : null}
 
-      {ticket.status === "valid" ? (
+      {ticket.status === "valid" && !past ? (
         <details className="details">
           <summary>Cancel this ticket</summary>
           <p className="hint">
@@ -130,6 +134,13 @@ export default async function TicketPage({ params }: PageProps) {
         <p className="form-error" role="alert">
           This ticket was cancelled, so it has no working code. It will be
           refused at the door and the seat has gone back on sale.
+        </p>
+      ) : null}
+
+      {past ? (
+        <p className="notice">
+          This event took place on {formatWhen(ticket.event.startsAt)} and has
+          finished. The ticket stays here for your records.
         </p>
       ) : null}
 

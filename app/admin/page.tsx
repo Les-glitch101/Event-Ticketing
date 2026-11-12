@@ -40,6 +40,7 @@ export default async function AdminPage({ searchParams }: PageProps) {
     listUsers(user),
     listAllEvents(user),
   ]);
+  const now = new Date();
 
   return (
     <main className="page">
@@ -184,6 +185,9 @@ export default async function AdminPage({ searchParams }: PageProps) {
                       <span className={`badge badge-${event.status}`}>
                         {STATUS_LABEL[event.status] ?? event.status}
                       </span>
+                      {event.endsAt < now ? (
+                        <span className="tag">Past</span>
+                      ) : null}
                     </td>
                     <td>
                       {event.status === "cancelled" ? (

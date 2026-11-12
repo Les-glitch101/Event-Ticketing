@@ -110,7 +110,9 @@ export default async function ManageEventPage({
           Dashboard
         </Link>
 
-        {event.status === "published" ? (
+        {/* Once the event has ended there is no door to work, so the link is
+            not offered. The check-in page itself refuses as well. */}
+        {event.status === "published" && event.endsAt >= new Date() ? (
           <Link
             className="btn"
             href={`/organiser/events/${event.id}/checkin`}

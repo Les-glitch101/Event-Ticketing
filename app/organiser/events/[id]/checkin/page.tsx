@@ -85,25 +85,37 @@ export default async function CheckInPage({ params }: PageProps) {
             refused code can be traced back to a time and an account.
           </p>
         </>
+      ) : event.endsAt < now ? (
+        // A finished event never reopens. The dashboard is where its numbers
+        // live, so that is the link offered instead of a door that cannot work.
+        <section className="panel">
+          <h2>This event has finished</h2>
+          <p>
+            It ended on {formatWhen(event.endsAt)}, so check-in is closed for
+            good. Every ticket and scan is still on record on the dashboard.
+          </p>
+          <div className="actions">
+            <Link
+              className="btn"
+              href={`/organiser/events/${event.id}/dashboard`}
+            >
+              See the results
+            </Link>
+          </div>
+        </section>
       ) : (
         // The door is shut, so there is nothing here to press. Offering the
         // camera and the code box anyway made them look broken when every
         // scan was refused; the times below say when they come back.
         <section className="panel">
-          <h2>
-            {now < opensAt ? "Scanning has not opened yet" : "Scanning closed"}
-          </h2>
+          <h2>Scanning has not opened yet</h2>
           <p>
-            {now < opensAt
-              ? `The door opens at ${formatWhen(opensAt)}, two hours before the start.`
-              : `The door closed at ${formatWhen(closesAt)}, three hours after the end.`}
+            The door opens at {formatWhen(opensAt)}, two hours before the start.
           </p>
-          {now < opensAt ? (
-            <p className="event-meta">
-              Scanning opens in{" "}
-              <CheckinCountdown opensAt={opensAt.toISOString()} />.
-            </p>
-          ) : null}
+          <p className="event-meta">
+            Scanning opens in{" "}
+            <CheckinCountdown opensAt={opensAt.toISOString()} />.
+          </p>
           <p className="hint">
             The code box and the camera appear while the door is open, from{" "}
             {formatWhen(opensAt)} until {formatWhen(closesAt)}. A code typed

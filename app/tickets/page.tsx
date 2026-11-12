@@ -34,6 +34,9 @@ function TicketCard({ ticket }: { ticket: Ticket }) {
   // An event that has started, or been cancelled, no longer has a public page,
   // so the title is only a link while there is something to open.
   const openable = event.status === "published" && event.startsAt > new Date();
+  // A finished event cannot take a cancellation: the seat would go back on sale
+  // for a night that has already happened.
+  const past = event.endsAt < new Date();
 
   return (
     <li className="event-card">
@@ -66,7 +69,7 @@ function TicketCard({ ticket }: { ticket: Ticket }) {
         </p>
       ) : null}
 
-      {ticket.status === "valid" ? (
+      {ticket.status === "valid" && !past ? (
         <details className="details">
           <summary>Cancel this ticket</summary>
           <p className="hint">

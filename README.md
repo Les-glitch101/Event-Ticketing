@@ -139,7 +139,7 @@ leaked, and the scoping happens in the query rather than on the page.
 
 | Screen     | Path                             | What it does                                              |
 | ---------- | -------------------------------- | --------------------------------------------------------- |
-| My events  | `/organiser`                     | Every event you own, with status, seats allocated and sold |
+| My events  | `/organiser`                     | Every event you own, split into Upcoming and Past, with status, seats allocated and sold. A past event links straight to its results |
 | New event  | `/organiser/events/new`          | Name, venue, times, capacity, description; saved as a draft |
 | Manage     | `/organiser/events/[id]`         | Ticket types, publish and cancel                          |
 | Edit       | `/organiser/events/[id]/edit`    | The same fields with the current values                   |
@@ -202,6 +202,10 @@ as well as code, so another person's code is a 404 rather than a page that says
 it belongs to someone else. Only a valid ticket shows a QR; a used one shows
 when it went through, and a cancelled one says it will be refused.
 
+A ticket for an event that has finished is a record rather than a pass: the
+page says when it took place, shows no QR and offers no cancellation. The My
+tickets list already splits upcoming from past.
+
 A valid ticket can also be **saved as a PNG** of its details and QR, **saved as
 a PDF**, and **printed** through the browser. None of it touches the server,
 which is the point of having the ticket on the phone: all three work with no
@@ -254,7 +258,8 @@ published event. Staff type a code or scan it with the camera.
   after the end. Outside that window the page shows the opening and closing
   times instead of the code box and the camera, so nobody is offered a scan that
   would only be refused; the server action refuses a direct post as well. Inside
-  the window the typed code and the camera appear together.
+  the window the typed code and the camera appear together. A finished event
+  never reopens: the page says when it ended and links to the dashboard.
 
 Every scan against a real ticket is written to `check_ins` with its result, the
 account and the time. A code that was never issued is the one refusal with no log
@@ -325,7 +330,8 @@ role, and the page redirects anyone else home rather than showing a 403.
   its scans stay, so deactivation is reversible and history is not broken.
 - An admin cannot change their own role or deactivate themselves, which is the
   simplest way to stop the last admin locking the admin screens.
-- **Any event (US-23)**: every organiser's events are listed with the sale count.
+- **Any event (US-23)**: every organiser's events are listed with the sale count,
+  upcoming and past together, with a Past tag once an event has ended.
   Cancelling one stops sales and check-in and marks its valid tickets cancelled;
   used tickets keep their check-in record. It shares `cancelEventRecord` with the
   organiser's own cancel, so the two paths cannot drift apart.

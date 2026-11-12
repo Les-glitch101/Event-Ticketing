@@ -17,6 +17,7 @@ export function listMyTickets(user: SessionUser) {
           title: true,
           venue: true,
           startsAt: true,
+          endsAt: true,
           status: true,
         },
       },

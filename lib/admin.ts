@@ -93,6 +93,7 @@ export async function listAllEvents(user: SessionUser) {
       title: true,
       venue: true,
       startsAt: true,
+      endsAt: true,
       status: true,
       capacity: true,
       organiser: { select: { name: true, email: true } },
