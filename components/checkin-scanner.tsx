@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   CAMERA_START_TIMEOUT_MS,
+  cameraInsecureMessage,
   cameraMessage,
   cameraSupported,
   cameraTimeoutMessage,
@@ -38,6 +39,11 @@ export function CheckInScanner({ disabled, onCode }: Props) {
   const abandonedRef = useRef(false);
   const [status, setStatus] = useState<Status>("idle");
   const [message, setMessage] = useState<string | null>(null);
+  // Why the camera can never start here, if it cannot. Kept separate from the
+  // message so the button can stop pretending it will do something.
+  const [blocked, setBlocked] = useState<"insecure" | "unsupported" | null>(
+    null,
+  );
 
   const stop = useCallback(() => {
     if (frameRef.current !== null) {
@@ -60,12 +66,20 @@ export function CheckInScanner({ disabled, onCode }: Props) {
   // app over plain HTTP on a LAN address has no camera at all, and a dead
   // button with no explanation looks like a broken page.
   useEffect(() => {
+    // The two cases need different words: a missing API is not the same as a
+    // browser withholding it because the page is not on HTTPS.
+    if (!window.isSecureContext) {
+      setBlocked("insecure");
+      setMessage(cameraInsecureMessage());
+      return;
+    }
     if (
       !cameraSupported(
         navigator as unknown as { mediaDevices?: { getUserMedia?: unknown } },
-        window.isSecureContext,
+        true,
       )
     ) {
+      setBlocked("unsupported");
       setMessage(cameraUnsupportedMessage());
     }
   }, []);
@@ -125,7 +139,12 @@ export function CheckInScanner({ disabled, onCode }: Props) {
     handledRef.current = false;
     abandonedRef.current = false;
 
+    if (blocked === "insecure") {
+      setMessage(cameraInsecureMessage());
+      return;
+    }
     if (
+      blocked === "unsupported" ||
       !cameraSupported(
         navigator as unknown as { mediaDevices?: { getUserMedia?: unknown } },
         window.isSecureContext,
@@ -169,7 +188,7 @@ export function CheckInScanner({ disabled, onCode }: Props) {
       stop();
       setMessage(cameraMessage(error));
     }
-  }, [stop, tick]);
+  }, [blocked, stop, tick]);
 
   return (
     <div className="scanner">
@@ -209,9 +228,15 @@ export function CheckInScanner({ disabled, onCode }: Props) {
           className="btn btn-quiet"
           type="button"
           onClick={start}
-          disabled={disabled || status === "starting"}
+          disabled={disabled || status === "starting" || blocked !== null}
         >
-          {status === "starting" ? "Starting camera..." : "Scan with camera"}
+          {blocked === "insecure"
+            ? "Camera needs HTTPS"
+            : blocked === "unsupported"
+              ? "Camera not available"
+              : status === "starting"
+                ? "Starting camera..."
+                : "Scan with camera"}
         </button>
       )}
 

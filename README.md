@@ -54,10 +54,16 @@ blocks the browser's script requests from a non-localhost origin and the page
 shows but no button on it works.
 
 A camera is only handed to a page in a secure context, and `http://` on a LAN
-address is not one. The check-in page therefore only offers a working scanner
-on a secure origin: use `npm run dev:https` and answer the certificate warning
-on the phone once, or run the app on `localhost`. The typed code always works,
-with or without HTTPS.
+address is not one. Chrome removes `navigator.mediaDevices` from such a page
+before any script runs, so no permission prompt can appear and the scanner is
+disabled with a message saying why; this is the browser, not a refused prompt.
+The typed code always works, with or without HTTPS.
+
+To make the camera work on a phone, open the app over HTTPS with a certificate
+the phone trusts: a tunnel in front of port 3000 (Cloudflare Tunnel, ngrok) or a
+deployment. `npm run dev:https` serves HTTPS with a self-signed certificate,
+which phone browsers generally still treat as untrusted for camera access even
+after the warning is accepted, so do not rely on it for scanning.
 
 `.env` is committed on purpose so there is nothing to create before the first
 run. It holds the local SQLite path and a clearly labelled development session

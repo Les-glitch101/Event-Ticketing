@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   CAMERA_START_TIMEOUT_MS,
+  cameraInsecureMessage,
   cameraMessage,
   cameraSupported,
   cameraTimeoutMessage,
@@ -33,7 +34,15 @@ describe("camera support", () => {
   });
 
   it("says the typed code still works when the browser has no camera API", () => {
-    expect(cameraUnsupportedMessage()).toMatch(/type the code below/i);
+    expect(cameraUnsupportedMessage()).toMatch(/type the code above/i);
+  });
+
+  it("explains that plain HTTP removes the camera before a prompt can appear", () => {
+    const message = cameraInsecureMessage();
+    expect(message).toMatch(/plain HTTP/i);
+    expect(message).toMatch(/HTTPS/);
+    expect(message).toMatch(/permission prompt cannot appear/i);
+    expect(message).toMatch(/type the code above/i);
   });
 });
 
@@ -41,7 +50,7 @@ describe("camera failures", () => {
   it("names a refused permission and points at the typed code", () => {
     const message = cameraMessage(error("NotAllowedError"));
     expect(message).toMatch(/permission was refused/i);
-    expect(message).toMatch(/type the code below/i);
+    expect(message).toMatch(/type the code above/i);
   });
 
   it("names a missing camera", () => {
@@ -56,7 +65,7 @@ describe("camera failures", () => {
   it("gives up after a bounded wait instead of waiting for ever", () => {
     expect(CAMERA_START_TIMEOUT_MS).toBe(10_000);
     expect(cameraTimeoutMessage()).toMatch(/did not respond/i);
-    expect(cameraTimeoutMessage()).toMatch(/type the code below/i);
+    expect(cameraTimeoutMessage()).toMatch(/type the code above/i);
   });
 
   it("falls back to a plain sentence for anything unexpected", () => {
@@ -64,6 +73,6 @@ describe("camera failures", () => {
       /camera could not start/i,
     );
     expect(cameraMessage("not an error")).toMatch(/camera could not start/i);
-    expect(cameraMessage(undefined)).toMatch(/type the code below/i);
+    expect(cameraMessage(undefined)).toMatch(/type the code above/i);
   });
 });
