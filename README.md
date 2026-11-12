@@ -65,6 +65,21 @@ deployment. `npm run dev:https` serves HTTPS with a self-signed certificate,
 which phone browsers generally still treat as untrusted for camera access even
 after the warning is accepted, so do not rely on it for scanning.
 
+A quick tunnel needs no account. Start the dev server with the tunnel's
+hostname allowed, because Next blocks dev assets from an origin it does not
+know (the same block that leaves a phone page unhydrated):
+
+```bash
+npx cloudflared tunnel --url http://localhost:3000
+# copy the https://<words>.trycloudflare.com address it prints
+DEV_ALLOWED_ORIGINS=<words>.trycloudflare.com npm run dev
+```
+
+Open the printed `https://` address on the phone, sign in, and the check-in
+page offers the scanner with a real permission prompt. The address is public
+while the tunnel runs and changes every time it starts, so stop it when the
+testing is done.
+
 `.env` is committed on purpose so there is nothing to create before the first
 run. It holds the local SQLite path and a clearly labelled development session
 secret. Deploying anywhere real means replacing `SESSION_SECRET` with your own

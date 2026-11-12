@@ -34,3 +34,7 @@ my documentation/
 
 # Office lock files left by Word or Excel
 ~$*
+
+# local dev and tunnel logs
+.dev.log
+.cloudflared.log
