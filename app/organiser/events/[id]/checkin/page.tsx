@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { CheckinCountdown } from "@/components/checkin-countdown";
 import { CheckInForm } from "@/components/checkin-form";
 import { requireManager } from "@/lib/access";
 import { scanTicketAction } from "@/lib/actions/checkin";
@@ -97,6 +98,12 @@ export default async function CheckInPage({ params }: PageProps) {
               ? `The door opens at ${formatWhen(opensAt)}, two hours before the start.`
               : `The door closed at ${formatWhen(closesAt)}, three hours after the end.`}
           </p>
+          {now < opensAt ? (
+            <p className="event-meta">
+              Scanning opens in{" "}
+              <CheckinCountdown opensAt={opensAt.toISOString()} />.
+            </p>
+          ) : null}
           <p className="hint">
             The code box and the camera appear while the door is open, from{" "}
             {formatWhen(opensAt)} until {formatWhen(closesAt)}. A code typed
