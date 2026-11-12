@@ -5,7 +5,7 @@
   "description": "Event ticketing with QR check-in. Project 7, Lesiamo Mokone, 20240514.",
   "scripts": {
     "dev": "next dev",
-    "demo": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/demo.ps1",
+    "demo": "powershell -NoProfile -ExecutionPolicy Bypass -File demo.ps1",
     "dev:https": "next dev --experimental-https",
     "build": "next build",
     "start": "next start",
