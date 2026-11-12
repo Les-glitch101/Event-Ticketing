@@ -45,6 +45,20 @@ npm run dev           # http://localhost:3000
 `npm run db:reset -- --force` wipes the database, re-applies the migration and
 re-seeds it in one go, which is the fastest way back to a known state.
 
+### Testing on a phone
+
+The dev server listens on all interfaces, so a phone on the same Wi-Fi can open
+`http://<computer-ip>:3000` (the address is printed in the terminal). The
+computer's LAN addresses are allowed in `next.config.ts`; without that, Next
+blocks the browser's script requests from a non-localhost origin and the page
+shows but no button on it works.
+
+A camera is only handed to a page in a secure context, and `http://` on a LAN
+address is not one. The check-in page therefore only offers a working scanner
+on a secure origin: use `npm run dev:https` and answer the certificate warning
+on the phone once, or run the app on `localhost`. The typed code always works,
+with or without HTTPS.
+
 `.env` is committed on purpose so there is nothing to create before the first
 run. It holds the local SQLite path and a clearly labelled development session
 secret. Deploying anywhere real means replacing `SESSION_SECRET` with your own

@@ -56,6 +56,20 @@ export function CheckInScanner({ disabled, onCode }: Props) {
   // is always released on unmount.
   useEffect(() => stop, [stop]);
 
+  // Say why the button cannot work before it is pressed. A phone opening the
+  // app over plain HTTP on a LAN address has no camera at all, and a dead
+  // button with no explanation looks like a broken page.
+  useEffect(() => {
+    if (
+      !cameraSupported(
+        navigator as unknown as { mediaDevices?: { getUserMedia?: unknown } },
+        window.isSecureContext,
+      )
+    ) {
+      setMessage(cameraUnsupportedMessage());
+    }
+  }, []);
+
   const read = useCallback(
     (code: string) => {
       if (handledRef.current) {

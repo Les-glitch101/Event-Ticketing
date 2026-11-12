@@ -5,6 +5,7 @@
   "description": "Event ticketing with QR check-in. Project 7, Lesiamo Mokone, 20240514.",
   "scripts": {
     "dev": "next dev",
+    "dev:https": "next dev --experimental-https",
     "build": "next build",
     "start": "next start",
     "db:migrate": "prisma migrate dev",
