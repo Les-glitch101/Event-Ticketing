@@ -80,6 +80,11 @@ page offers the scanner with a real permission prompt. The address is public
 while the tunnel runs and changes every time it starts, so stop it when the
 testing is done.
 
+`demo.cmd` (or `npm run demo`) does all of that in one step: it starts the
+tunnel, reads the hostname it was given, sets `DEV_ALLOWED_ORIGINS` and starts
+the dev server. The link is printed in green. Ctrl+C in that window stops both,
+and closing the window does the same.
+
 `.env` is committed on purpose so there is nothing to create before the first
 run. It holds the local SQLite path and a clearly labelled development session
 secret. Deploying anywhere real means replacing `SESSION_SECRET` with your own
