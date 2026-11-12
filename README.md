@@ -449,3 +449,4 @@ final submission, otherwise the link in the selection form returns a 404.
 | `docs/Mokone_20240514_Project7_ProjectPlan.docx`   | Deliverable 2, project plan       |
 | `docs/Mokone_20240514_Project7_LogbookWeek1.docx`  | Week 1 logbook wording            |
 | `docs/Mokone_20240514_Project7_TechnicalReport.docx` | Deliverable 5, technical report  |
+| `docs/Mokone_20240514_Project7_TestEvidence.docx`  | Deliverable 6, manual test table  |
