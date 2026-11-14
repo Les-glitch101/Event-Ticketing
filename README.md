@@ -163,6 +163,22 @@ five), expire after 30 days, and a trial can restrict message bodies to Twilio's
 templates. Upgrading removes those limits; see the
 [Twilio trial restrictions](https://www.twilio.com/docs/usage/trials).
 
+To get the three values:
+
+1. Sign up at [twilio.com/try-twilio](https://www.twilio.com/try-twilio) using a
+   South African number. A trial can only text the country it was opened in,
+   so the sign-up number decides that.
+2. The Console home page shows the **Account SID** and **Auth Token**.
+3. Under **Phone Numbers → Manage → Buy a number**, take the free trial number
+   and copy it in `+27...` form into `TWILIO_FROM_NUMBER`. That is the sender,
+   not your phone.
+4. Under **Phone Numbers → Verified caller IDs** (or the SMS *Try it out*
+   page), add the phone that should receive the code. Trial accounts can only
+   text verified numbers; an unverified one is refused with error 21608.
+5. Copy `.env.local.example` to `.env.local`, paste the three values, and
+   restart the dev server. Register again or press **Send a new code**; the
+   terminal no longer prints a preview once the keys are loaded.
+
 ### Your profile
 
 `/profile`, linked from the header once signed in, shows the account and the
