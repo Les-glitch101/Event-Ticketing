@@ -36,6 +36,15 @@ export const phoneSchema = z
     value.startsWith("0") ? `+27${value.slice(1)}` : value,
   );
 
+// Shared by registration and the password change form, so the two can never
+// drift into different rules.
+export const passwordSchema = z
+  .string()
+  .min(10, "Use at least 10 characters.")
+  .max(72, "Use 72 characters or fewer, because bcrypt ignores the rest.")
+  .regex(/[A-Za-z]/, "Include at least one letter.")
+  .regex(/[0-9]/, "Include at least one number.");
+
 export const registerSchema = z.object({
   name: z
     .string()
@@ -49,12 +58,7 @@ export const registerSchema = z.object({
     .max(200, "That email address is too long.")
     .regex(EMAIL, "Enter a valid email address, for example you@example.com."),
   phone: phoneSchema,
-  password: z
-    .string()
-    .min(10, "Use at least 10 characters.")
-    .max(72, "Use 72 characters or fewer, because bcrypt ignores the rest.")
-    .regex(/[A-Za-z]/, "Include at least one letter.")
-    .regex(/[0-9]/, "Include at least one number."),
+  password: passwordSchema,
 });
 
 export const signInSchema = z.object({

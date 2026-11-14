@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { registerSchema } from "@/lib/validation";
+import { passwordSchema, registerSchema } from "@/lib/validation";
 
 const base = {
   name: "Thandi Mokoena",
@@ -11,6 +11,24 @@ const base = {
 function parse(phone: string) {
   return registerSchema.safeParse({ ...base, phone });
 }
+
+describe("passwordSchema", () => {
+  it("accepts a password with a letter and a number", () => {
+    expect(passwordSchema.safeParse("Password123!").success).toBe(true);
+  });
+
+  it("rejects fewer than ten characters", () => {
+    expect(passwordSchema.safeParse("Pass12").success).toBe(false);
+  });
+
+  it("rejects a password with no number", () => {
+    expect(passwordSchema.safeParse("PasswordOnly").success).toBe(false);
+  });
+
+  it("rejects a password with no letter", () => {
+    expect(passwordSchema.safeParse("1234567890").success).toBe(false);
+  });
+});
 
 describe("registerSchema cell number", () => {
   it("stores a local number in international form", () => {

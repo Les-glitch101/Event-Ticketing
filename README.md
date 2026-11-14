@@ -160,6 +160,16 @@ five), expire after 30 days, and a trial can restrict message bodies to Twilio's
 templates. Upgrading removes those limits; see the
 [Twilio trial restrictions](https://www.twilio.com/docs/usage/trials).
 
+### Your profile
+
+`/profile`, linked from the header once signed in, shows the account and offers
+two changes. Saving a new cell number clears `phoneVerifiedAt`, deletes any
+unused code and sends a fresh one, so the new number has to be confirmed at
+`/verify-phone` before it counts as verified. Changing the password asks for the
+current one, applies the same `passwordSchema` as registration and stores a new
+bcrypt hash. Sessions are signed cookies with no server-side list, so changing
+the password does not end sessions already open on other devices.
+
 There are two organisers on purpose. Rule BR-12 says an organiser only reaches
 their own events, and that is hard to demonstrate with one of them.
 

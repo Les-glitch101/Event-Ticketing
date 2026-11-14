@@ -31,6 +31,9 @@ export async function SiteHeader() {
                   Admin
                 </Link>
               ) : null}
+              <Link className="btn btn-quiet" href="/profile">
+                Profile
+              </Link>
               <span className="who">
                 {user.name}
                 <span className="tag">{user.role}</span>
