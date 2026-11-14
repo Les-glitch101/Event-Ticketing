@@ -25,6 +25,7 @@ export async function registerAction(
   const raw = {
     name: String(formData.get("name") ?? ""),
     email: String(formData.get("email") ?? ""),
+    phone: String(formData.get("phone") ?? ""),
     password: String(formData.get("password") ?? ""),
   };
 
@@ -32,12 +33,12 @@ export async function registerAction(
   if (!parsed.success) {
     return {
       fieldErrors: fieldErrorsFrom(parsed.error.issues),
-      fields: { name: raw.name, email: raw.email },
+      fields: { name: raw.name, email: raw.email, phone: raw.phone },
     };
   }
 
-  const { name, email, password } = parsed.data;
-  const taken = { name, email };
+  const { name, email, phone, password } = parsed.data;
+  const taken = { name, email, phone };
 
   const existing = await prisma.user.findUnique({
     where: { email },
@@ -57,7 +58,7 @@ export async function registerAction(
     // Role is set here, never read from the form: registration always creates
     // an attendee, so nobody can post role=admin and promote themselves.
     const user = await prisma.user.create({
-      data: { name, email, passwordHash, role: "attendee" },
+      data: { name, email, phone, passwordHash, role: "attendee" },
       select: { id: true },
     });
     userId = user.id;

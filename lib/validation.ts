@@ -18,6 +18,24 @@ export function fieldErrorsFrom(issues: { path: PropertyKey[]; message: string }
   return errors;
 }
 
+// Cell numbers are stored in international form so they can be handed to an
+// SMS provider later without guessing the country. Spaces, dashes and brackets
+// are typed by people, so they are removed before the shape is checked.
+const SA_MOBILE = /^(\+27|0)[6-8]\d{8}$/;
+
+export const phoneSchema = z
+  .string()
+  .trim()
+  .min(1, "Enter your cell number, for example 082 123 4567.")
+  .transform((value) => value.replace(/[\s()-]/g, ""))
+  .refine(
+    (value) => SA_MOBILE.test(value),
+    "Enter a South African cell number, for example 082 123 4567.",
+  )
+  .transform((value) =>
+    value.startsWith("0") ? `+27${value.slice(1)}` : value,
+  );
+
 export const registerSchema = z.object({
   name: z
     .string()
@@ -30,6 +48,7 @@ export const registerSchema = z.object({
     .toLowerCase()
     .max(200, "That email address is too long.")
     .regex(EMAIL, "Enter a valid email address, for example you@example.com."),
+  phone: phoneSchema,
   password: z
     .string()
     .min(10, "Use at least 10 characters.")

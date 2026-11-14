@@ -111,6 +111,9 @@ Passwords are checked with bcrypt at cost 12.
 Registration at `/register` always creates an attendee. The role is set on the
 server and never read from the form, so nobody can post `role=admin` and promote
 themselves. Organiser and admin accounts exist only through the seed script.
+The form asks for a cell number and stores it in international form
+(`082 123 4567` becomes `+27821234567`); no SMS is sent yet, so the number is
+collected and checked but not confirmed.
 
 ### What the server checks
 
@@ -121,6 +124,7 @@ JavaScript or editing the DOM changes nothing:
 | -------- | ----------------------------------------------------------- |
 | Name     | 2 to 80 characters after trimming                           |
 | Email    | Valid shape, lowercased, unique across accounts             |
+| Cell     | South African mobile (06, 07 or 08), stored as `+27...`     |
 | Password | 10 to 72 characters, at least one letter and one number     |
 | Sign-in  | One message for a wrong email and a wrong password alike    |
 

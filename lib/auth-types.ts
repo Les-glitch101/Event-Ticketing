@@ -6,5 +6,6 @@ export type AuthState = {
   fields?: {
     name?: string;
     email?: string;
+    phone?: string;
   };
 };

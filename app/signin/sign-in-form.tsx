@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 
+import { PasswordInput } from "@/components/password-input";
 import { signInAction } from "@/lib/actions/auth";
 import type { AuthState } from "@/lib/auth-types";
 
@@ -39,13 +40,11 @@ export function SignInForm() {
 
       <div className="field">
         <label htmlFor="password">Password</label>
-        <input
+        <PasswordInput
           id="password"
           name="password"
-          type="password"
           autoComplete="current-password"
-          aria-invalid={state.fieldErrors?.password ? true : undefined}
-          required
+          invalid={Boolean(state.fieldErrors?.password)}
         />
         {state.fieldErrors?.password ? (
           <p className="field-error">{state.fieldErrors.password}</p>
