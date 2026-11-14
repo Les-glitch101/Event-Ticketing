@@ -112,8 +112,8 @@ Registration at `/register` always creates an attendee. The role is set on the
 server and never read from the form, so nobody can post `role=admin` and promote
 themselves. Organiser and admin accounts exist only through the seed script.
 The form asks for a cell number and stores it in international form
-(`082 123 4567` becomes `+27821234567`); no SMS is sent yet, so the number is
-collected and checked but not confirmed.
+(`082 123 4567` becomes `+27821234567`), then sends the person to
+`/verify-phone` for a one-time code (see below).
 
 ### What the server checks
 
@@ -126,10 +126,39 @@ JavaScript or editing the DOM changes nothing:
 | Email    | Valid shape, lowercased, unique across accounts             |
 | Cell     | South African mobile (06, 07 or 08), stored as `+27...`     |
 | Password | 10 to 72 characters, at least one letter and one number     |
+| Code     | Six digits, 10-minute life, five attempts, resend after 60 s |
 | Sign-in  | One message for a wrong email and a wrong password alike    |
 
 The last row is BR-14 in the plan: a failed sign-in never says which field was
 wrong, so the form cannot be used to discover which addresses have accounts.
+
+### Verifying a cell number
+
+Registration ends on `/verify-phone`: a six-digit code goes to the number, and
+the account is marked verified (`User.phoneVerifiedAt`) only when the right code
+is entered. The code is stored as a bcrypt hash, expires after ten minutes,
+allows five wrong attempts, and can be resent after a minute; a new code
+replaces the old one, so an older SMS stops working. The account can be used
+before verifying, but the page keeps asking until it is done.
+
+Delivery uses Twilio's Messages API. Add these to `.env`:
+
+| Variable              | What it is                                  |
+| --------------------- | ------------------------------------------- |
+| `TWILIO_ACCOUNT_SID`  | Account SID from the Twilio console         |
+| `TWILIO_AUTH_TOKEN`   | Auth token for that account                 |
+| `TWILIO_FROM_NUMBER`  | Sending number, in `+27...` or `+1...` form |
+
+With no credentials in development, the code is printed in the server terminal
+as `[sms preview]` and the page says where it went; nothing pretends an SMS was
+delivered. In production a missing configuration is an error rather than a
+preview.
+
+A Twilio trial is enough to demo this when the number used to sign up is South
+African, but trial accounts can only text numbers verified in the console (up to
+five), expire after 30 days, and a trial can restrict message bodies to Twilio's
+templates. Upgrading removes those limits; see the
+[Twilio trial restrictions](https://www.twilio.com/docs/usage/trials).
 
 There are two organisers on purpose. Rule BR-12 says an organiser only reaches
 their own events, and that is hard to demonstrate with one of them.

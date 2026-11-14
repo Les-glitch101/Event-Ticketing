@@ -16,18 +16,35 @@ model User {
   id           String   @id @default(cuid())
   name         String
   email        String   @unique
-  phone        String?
-  passwordHash String
-  role         String   @default("attendee")
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
+  phone           String?
+  phoneVerifiedAt DateTime?
+  passwordHash    String
+  role            String    @default("attendee")
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
 
   organisedEvents Event[]   @relation("EventOrganiser")
   tickets         Ticket[]  @relation("TicketAttendee")
   scannedTickets  Ticket[]  @relation("TicketCheckedInBy")
   checkIns        CheckIn[]
+  phoneVerification PhoneVerification?
 
   @@map("users")
+}
+
+// One live code per account. A new code replaces the row rather than adding to
+// it, so there is nothing older left to guess.
+model PhoneVerification {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  codeHash  String
+  attempts  Int      @default(0)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("phone_verifications")
 }
 
 model Event {
