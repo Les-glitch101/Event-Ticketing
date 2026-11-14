@@ -6,7 +6,7 @@ import { maskPhone } from "@/lib/otp";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/session";
 
-import { ChangePasswordForm, UpdatePhoneForm } from "./profile-forms";
+import { UpdatePhoneForm } from "./profile-forms";
 
 export const metadata: Metadata = {
   title: "Your profile | Event Ticketing",
@@ -55,13 +55,9 @@ export default async function ProfilePage() {
 
       <UpdatePhoneForm currentPhone={phone} />
 
-      <h2>Password</h2>
-      <p className="hint">
-        Changing it here does not sign out other devices; a session lasts until
-        it expires or you sign out.
+      <p className="switch">
+        Forgot your password? <Link href="/forgot-password">Reset it</Link>.
       </p>
-
-      <ChangePasswordForm />
     </main>
   );
 }

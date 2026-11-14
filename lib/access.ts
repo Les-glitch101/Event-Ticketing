@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 
 import { isAdmin } from "@/lib/admin";
 import { isManager } from "@/lib/events";
+import { prisma } from "@/lib/prisma";
 import { getCurrentUser, type SessionUser } from "@/lib/session";
 
 // Pages and actions both start here. Someone signed out is sent to the sign-in
@@ -39,6 +40,18 @@ export async function requireAttendee(): Promise<SessionUser> {
   if (user.role !== "attendee") {
     redirect("/");
   }
+
+  // The layout hides the app from an unconfirmed account; this repeats the rule
+  // for the actions, which can be posted to directly. Seeded accounts without a
+  // number are let through, as in the layout.
+  const account = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: { phone: true, phoneVerifiedAt: true },
+  });
+  if (account?.phone && !account.phoneVerifiedAt) {
+    redirect("/verify-phone");
+  }
+
   return user;
 }
 

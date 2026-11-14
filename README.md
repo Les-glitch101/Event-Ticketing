@@ -138,8 +138,11 @@ Registration ends on `/verify-phone`: a six-digit code goes to the number, and
 the account is marked verified (`User.phoneVerifiedAt`) only when the right code
 is entered. The code is stored as a bcrypt hash, expires after ten minutes,
 allows five wrong attempts, and can be resent after a minute; a new code
-replaces the old one, so an older SMS stops working. The account can be used
-before verifying, but the page keeps asking until it is done.
+replaces the old one, so an older SMS stops working. Until a number is
+confirmed, every app page redirects back to `/verify-phone`, and booking or
+cancelling refuses an unverified attendee even if the request is posted
+directly. Accounts made before numbers existed (the seeded users) have no
+number and are let through rather than locked out.
 
 Delivery uses Twilio's Messages API. Add these to `.env`:
 
@@ -162,13 +165,20 @@ templates. Upgrading removes those limits; see the
 
 ### Your profile
 
-`/profile`, linked from the header once signed in, shows the account and offers
-two changes. Saving a new cell number clears `phoneVerifiedAt`, deletes any
-unused code and sends a fresh one, so the new number has to be confirmed at
-`/verify-phone` before it counts as verified. Changing the password asks for the
-current one, applies the same `passwordSchema` as registration and stores a new
-bcrypt hash. Sessions are signed cookies with no server-side list, so changing
-the password does not end sessions already open on other devices.
+`/profile`, linked from the header once signed in, shows the account and the
+saved number. Saving a new cell number clears `phoneVerifiedAt`, deletes any
+unused code and sends a fresh one, so the new number goes through
+`/verify-phone` before the account is usable again.
+
+### Forgot password
+
+`/forgot-password`, linked from the sign-in page, takes the email address and
+texts a six-digit code to that account's confirmed cell number. The page says
+the same thing whether or not the address exists, so it cannot be used to find
+accounts. The code is stored hashed, expires after 15 minutes, allows five
+attempts and can be replaced after a minute. `/reset-password` takes the code
+and the new password, which follows the same rules as registration; a used code
+is deleted in the same transaction as the password change.
 
 There are two organisers on purpose. Rule BR-12 says an organiser only reaches
 their own events, and that is hard to demonstrate with one of them.

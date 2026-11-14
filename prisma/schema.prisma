@@ -28,6 +28,7 @@ model User {
   scannedTickets  Ticket[]  @relation("TicketCheckedInBy")
   checkIns        CheckIn[]
   phoneVerification PhoneVerification?
+  passwordReset     PasswordReset?
 
   @@map("users")
 }
@@ -45,6 +46,21 @@ model PhoneVerification {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("phone_verifications")
+}
+
+// A reset code goes to the account's confirmed cell number. One live code per
+// account, replaced whenever a new one is asked for.
+model PasswordReset {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  codeHash  String
+  attempts  Int      @default(0)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("password_resets")
 }
 
 model Event {

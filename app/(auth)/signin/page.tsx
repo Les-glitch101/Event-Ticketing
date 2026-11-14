@@ -10,11 +10,17 @@ export const metadata: Metadata = {
   title: "Sign in | Event Ticketing",
 };
 
-export default async function SignInPage() {
+export default async function SignInPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ reset?: string }>;
+}) {
   const user = await getCurrentUser();
   if (user) {
     redirect("/");
   }
+
+  const { reset } = await searchParams;
 
   return (
     <main className="page narrow">
@@ -24,8 +30,17 @@ export default async function SignInPage() {
         registered yourself.
       </p>
 
+      {reset === "1" ? (
+        <p className="notice" role="status">
+          Password changed. Sign in with the new one.
+        </p>
+      ) : null}
+
       <SignInForm />
 
+      <p className="switch">
+        Forgot your password? <Link href="/forgot-password">Reset it</Link>.
+      </p>
       <p className="switch">
         No account yet? <Link href="/register">Create one</Link>.
       </p>
