@@ -38,6 +38,11 @@ export async function issueResetCode(userId: string): Promise<ResetIssueResult> 
     `Your Event Ticketing password reset code is ${code}. It expires in ${TTL_MINUTES} minutes.`,
   );
 
+  await prisma.passwordReset.update({
+    where: { userId },
+    data: { previewCode: result.preview ? code : null },
+  });
+
   return { preview: result.preview };
 }
 

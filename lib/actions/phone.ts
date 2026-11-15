@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { OTP_RESEND_SECONDS } from "@/lib/otp-rules";
@@ -53,6 +54,9 @@ export async function resendPhoneCodeAction(
 
   try {
     const { preview } = await issueVerificationCode(user.id);
+    // A new code replaces the old one, and the development panel is rendered
+    // by the page, so it needs a fresh render to show it.
+    revalidatePath("/verify-phone");
     return {
       message: preview
         ? "SMS is not set up here, so the new code was printed in the server terminal."

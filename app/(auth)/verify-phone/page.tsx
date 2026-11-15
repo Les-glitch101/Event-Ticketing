@@ -27,7 +27,7 @@ export default async function VerifyPhonePage({
     select: {
       phone: true,
       phoneVerifiedAt: true,
-      phoneVerification: { select: { createdAt: true } },
+      phoneVerification: { select: { createdAt: true, previewCode: true } },
     },
   });
 
@@ -43,6 +43,13 @@ export default async function VerifyPhonePage({
     ? await resendWaitSeconds(user.id)
     : 0;
 
+  // This value only exists when lib/sms.ts took the development preview path;
+  // production never writes it, and the check here is belt and braces.
+  const previewCode =
+    process.env.NODE_ENV === "production"
+      ? null
+      : (account.phoneVerification?.previewCode ?? null);
+
   return (
     <main className="page narrow">
       <h1>Verify your cell number</h1>
@@ -54,6 +61,13 @@ export default async function VerifyPhonePage({
       {send === "failed" ? (
         <p className="notice">
           The SMS could not be sent. Ask for a new code below.
+        </p>
+      ) : null}
+
+      {previewCode ? (
+        <p className="notice" role="status">
+          <strong>Development only.</strong> SMS is not configured, so no text
+          was sent. Your code is <code>{previewCode}</code>.
         </p>
       ) : null}
 

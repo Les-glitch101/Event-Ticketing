@@ -154,8 +154,11 @@ Delivery uses Twilio's Messages API. Add these to `.env`:
 
 With no credentials in development, the code is printed in the server terminal
 as `[sms preview]` and the page says where it went; nothing pretends an SMS was
-delivered. In production a missing configuration is an error rather than a
-preview.
+delivered. The verify page and the reset page also show it in a panel marked
+**Development only**, so testing does not depend on watching the terminal. That
+panel reads a value written only on the preview path and only outside
+production; a real send clears it, and production never creates it. In
+production a missing configuration is an error rather than a preview.
 
 A Twilio trial is enough to demo this when the number used to sign up is South
 African, but trial accounts can only text numbers verified in the console (up to

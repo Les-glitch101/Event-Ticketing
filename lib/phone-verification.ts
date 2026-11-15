@@ -47,6 +47,13 @@ export async function issueVerificationCode(userId: string): Promise<IssueResult
     `Your Event Ticketing code is ${code}. It expires in ${OTP_TTL_MINUTES} minutes.`,
   );
 
+  // Only the preview path keeps the code readable, and only so the development
+  // panel can show it. A real send leaves this null.
+  await prisma.phoneVerification.update({
+    where: { userId },
+    data: { previewCode: result.preview ? code : null },
+  });
+
   return { phone: user.phone, preview: result.preview };
 }
 

@@ -21,6 +21,13 @@ function twilioConfig() {
   return { sid, token, from };
 }
 
+// True only outside production with no provider configured. The verify and
+// reset pages use this to decide whether showing the code in the page is
+// allowed; production never takes this path.
+export function smsPreviewMode() {
+  return process.env.NODE_ENV !== "production" && twilioConfig() === null;
+}
+
 export async function sendSms(to: string, body: string): Promise<SendResult> {
   const config = twilioConfig();
 

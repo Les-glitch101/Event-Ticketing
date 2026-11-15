@@ -36,10 +36,13 @@ model User {
 // One live code per account. A new code replaces the row rather than adding to
 // it, so there is nothing older left to guess.
 model PhoneVerification {
-  id        String   @id @default(cuid())
-  userId    String   @unique
-  codeHash  String
-  attempts  Int      @default(0)
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  codeHash    String
+  // Set only when the app took the development preview path (no SMS provider),
+  // so the code can be shown on the page. Never written in production.
+  previewCode String?
+  attempts    Int      @default(0)
   expiresAt DateTime
   createdAt DateTime @default(now())
 
@@ -51,10 +54,11 @@ model PhoneVerification {
 // A reset code goes to the account's confirmed cell number. One live code per
 // account, replaced whenever a new one is asked for.
 model PasswordReset {
-  id        String   @id @default(cuid())
-  userId    String   @unique
-  codeHash  String
-  attempts  Int      @default(0)
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  codeHash    String
+  previewCode String?
+  attempts    Int      @default(0)
   expiresAt DateTime
   createdAt DateTime @default(now())
 
