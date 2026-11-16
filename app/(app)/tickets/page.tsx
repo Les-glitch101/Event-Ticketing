@@ -57,7 +57,12 @@ function TicketCard({ ticket }: { ticket: Ticket }) {
         {formatWhen(event.startsAt)} &middot; {event.venue}
       </p>
       <p className="event-meta">
-        {ticket.ticketType.name} &middot; {formatRand(ticket.ticketType.priceCents)}
+        {ticket.ticketType.name} &middot; {formatRand(ticket.pricePaidCents)}
+        {ticket.discountCode ?
+          ` (${ticket.discountCode.code})`
+        : ticket.pricePaidCents < ticket.ticketType.priceCents
+          ? ` (was ${formatRand(ticket.ticketType.priceCents)})`
+          : ""}
       </p>
       <p className="ticket-code">
         <Link href={`/tickets/${ticket.code}`}>{ticket.code}</Link>

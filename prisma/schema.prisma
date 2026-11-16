@@ -119,6 +119,7 @@ model DiscountCode {
   createdAt DateTime  @default(now())
 
   event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  tickets Ticket[]
 
   @@unique([eventId, code])
   @@index([eventId])
@@ -131,6 +132,10 @@ model Ticket {
   ticketTypeId  String
   attendeeId    String
   code          String    @unique
+  // Snapshot of what this seat actually cost, after any discount. The type's
+  // price can change later; a receipt must not.
+  pricePaidCents Int
+  discountCodeId String?
   status        String    @default("valid")
   issuedAt      DateTime  @default(now())
   checkedInAt   DateTime?
@@ -138,12 +143,14 @@ model Ticket {
 
   event       Event     @relation(fields: [eventId], references: [id], onDelete: Restrict)
   ticketType  TicketType @relation(fields: [ticketTypeId], references: [id], onDelete: Restrict)
+  discountCode DiscountCode? @relation(fields: [discountCodeId], references: [id], onDelete: SetNull)
   attendee    User      @relation("TicketAttendee", fields: [attendeeId], references: [id], onDelete: Restrict)
   checkedInBy User?     @relation("TicketCheckedInBy", fields: [checkedInById], references: [id], onDelete: Restrict)
   checkIns    CheckIn[]
 
   @@index([eventId, status])
   @@index([attendeeId])
+  @@index([discountCodeId])
   @@map("tickets")
 }
 

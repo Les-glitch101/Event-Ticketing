@@ -104,6 +104,26 @@ export function BookTicketForm({ action, eventId, types, max }: Props) {
         </div>
       </div>
 
+      <div className="field">
+        <label htmlFor="discountCode">Discount code</label>
+        <input
+          id="discountCode"
+          name="discountCode"
+          type="text"
+          placeholder="Optional"
+          autoCapitalize="characters"
+          defaultValue={state.fields?.discountCode ?? ""}
+          aria-invalid={state.fieldErrors?.discountCode ? true : undefined}
+        />
+        <p className="hint">
+          One code per booking, applied to every ticket. One booking uses the
+          code once, however many seats it buys.
+        </p>
+        {state.fieldErrors?.discountCode ? (
+          <p className="field-error">{state.fieldErrors.discountCode}</p>
+        ) : null}
+      </div>
+
       <div>
         <button className="btn" type="submit" disabled={pending}>
           {pending ? "Reserving..." : "Reserve ticket"}

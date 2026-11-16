@@ -6,5 +6,6 @@ export type BookingState = {
   fields?: {
     ticketTypeId?: string;
     quantity?: string;
+    discountCode?: string;
   };
 };

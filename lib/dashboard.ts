@@ -64,6 +64,7 @@ export async function eventDashboard(
       by: ["ticketTypeId", "status"],
       where: { eventId: event.id, status: { in: ["valid", "used"] } },
       _count: { _all: true },
+      _sum: { pricePaidCents: true },
     }),
     prisma.ticket.count({ where: { eventId: event.id, status: "cancelled" } }),
     prisma.checkIn.findMany({
@@ -85,8 +86,13 @@ export async function eventDashboard(
 
   const soldByType = new Map<string, number>();
   const usedByType = new Map<string, number>();
+  const revenueByType = new Map<string, number>();
   for (const row of rows) {
     const count = row._count._all;
+    revenueByType.set(
+      row.ticketTypeId,
+      (revenueByType.get(row.ticketTypeId) ?? 0) + (row._sum.pricePaidCents ?? 0),
+    );
     soldByType.set(
       row.ticketTypeId,
       (soldByType.get(row.ticketTypeId) ?? 0) + count,
@@ -110,9 +116,9 @@ export async function eventDashboard(
       sold: typeSold,
       checkedIn: typeUsed,
       left: Math.max(0, type.quantity - typeSold),
-      // The price is fixed per type, so revenue is a count times that price and
-      // no ticket row has to be summed one at a time.
-      revenueCents: typeSold * type.priceCents,
+      // What the seats actually sold for, including discounted tickets, rather
+      // than the list price times a count.
+      revenueCents: revenueByType.get(type.id) ?? 0,
     };
   });
 

@@ -15,6 +15,7 @@ export async function bookTickets(
   eventId: string,
   ticketTypeId: string,
   quantity: number,
+  discountCode: string | null = null,
 ) {
   // The brief gives reserving to attendees: an organiser creates the event and
   // runs the door, an admin runs the accounts. Neither is buying a seat here.
@@ -44,7 +45,7 @@ export async function bookTickets(
 
     const type = await tx.ticketType.findFirst({
       where: { id: ticketTypeId, eventId: event.id },
-      select: { id: true, name: true, quantity: true },
+      select: { id: true, name: true, quantity: true, priceCents: true },
     });
     if (!type) {
       throw new RuleError("That ticket type is not on this event.");
@@ -73,6 +74,62 @@ export async function bookTickets(
       throw new RuleError("This event just sold out.");
     }
 
+    // A code is checked against this event only, then its use is claimed with a
+    // guarded update so two bookings cannot spend the last use of a limited
+    // code. One booking counts as one use, however many seats it buys.
+    const code = discountCode ? discountCode.toUpperCase() : null;
+    let applied: { id: string; priceCents: number } | null = null;
+    if (code) {
+      const record = await tx.discountCode.findFirst({
+        where: { eventId: event.id, code },
+        select: {
+          id: true,
+          kind: true,
+          value: true,
+          isActive: true,
+          expiresAt: true,
+          maxUses: true,
+          usedCount: true,
+        },
+      });
+      if (!record) {
+        throw new RuleError(`"${code}" is not a valid code for this event.`);
+      }
+      if (!record.isActive) {
+        throw new RuleError(`"${code}" is switched off.`);
+      }
+      if (record.expiresAt && record.expiresAt <= new Date()) {
+        throw new RuleError(`"${code}" has expired.`);
+      }
+      if (record.maxUses !== null && record.usedCount >= record.maxUses) {
+        throw new RuleError(`"${code}" has been used up.`);
+      }
+
+      const cut =
+        record.kind === "percent"
+          ? Math.round((type.priceCents * record.value) / 100)
+          : record.value;
+
+      const claimed = await tx.discountCode.updateMany({
+        where: {
+          id: record.id,
+          ...(record.maxUses !== null
+            ? { usedCount: { lt: record.maxUses } }
+            : {}),
+        },
+        data: { usedCount: { increment: 1 } },
+      });
+      if (claimed.count === 0) {
+        throw new RuleError(`"${code}" has been used up.`);
+      }
+
+      applied = {
+        id: record.id,
+        priceCents: Math.max(0, type.priceCents - cut),
+      };
+    }
+
+    const pricePaidCents = applied?.priceCents ?? type.priceCents;
     const tickets: { id: string; code: string }[] = [];
     for (let issued = 0; issued < quantity; issued += 1) {
       tickets.push(
@@ -82,6 +139,8 @@ export async function bookTickets(
             ticketTypeId: type.id,
             attendeeId: user.id,
             code: generateTicketCode(),
+            pricePaidCents,
+            discountCodeId: applied?.id ?? null,
             status: "valid",
           },
           select: { id: true, code: true },

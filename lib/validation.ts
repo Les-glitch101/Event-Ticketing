@@ -196,6 +196,16 @@ export const discountCodeSchema = z
 // the form gets a field message before the transaction is opened at all.
 export const bookingSchema = z.object({
   ticketTypeId: z.string().trim().min(1, "Choose a ticket type."),
+  discountCode: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .max(24, "Keep the code under 24 characters.")
+    .default("")
+    .refine(
+      (value) => value === "" || /^[A-Z0-9-]{3,24}$/.test(value),
+      "Use letters, numbers and dashes only.",
+    ),
   quantity: z.coerce
     .number()
     .int("Use a whole number of tickets.")

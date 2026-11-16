@@ -19,6 +19,7 @@ export async function bookTicketsAction(
   const raw = {
     ticketTypeId: String(formData.get("ticketTypeId") ?? ""),
     quantity: String(formData.get("quantity") ?? ""),
+    discountCode: String(formData.get("discountCode") ?? ""),
   };
 
   const parsed = bookingSchema.safeParse(raw);
@@ -33,6 +34,7 @@ export async function bookTicketsAction(
       eventId,
       parsed.data.ticketTypeId,
       parsed.data.quantity,
+      parsed.data.discountCode || null,
     );
     codes = tickets.map((ticket) => ticket.code);
   } catch (error) {

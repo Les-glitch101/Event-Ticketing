@@ -300,3 +300,29 @@ describe("who can read a dashboard (BR-12)", () => {
     expect(organiser.id).toBe(event.organiserId);
   });
 });
+
+describe("discounted revenue", () => {
+  it("adds what was actually paid, not the list price", async () => {
+    const { organiser, attendee, event, standard } = await setup();
+
+    await makeTicket({
+      eventId: event.id,
+      ticketTypeId: standard.id,
+      attendeeId: attendee.id,
+      pricePaidCents: 9_600,
+    });
+    await makeTicket({
+      eventId: event.id,
+      ticketTypeId: standard.id,
+      attendeeId: attendee.id,
+      pricePaidCents: 12_000,
+    });
+
+    const data = await eventDashboard(organiser, event.id);
+    const byName = new Map(data.types.map((type) => [type.name, type]));
+
+    expect(data.revenueCents).toBe(21_600);
+    expect(byName.get("Standard")?.revenueCents).toBe(21_600);
+    expect(byName.get("Standard")?.priceCents).toBe(12_000);
+  });
+});

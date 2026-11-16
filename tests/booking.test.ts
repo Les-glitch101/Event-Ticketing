@@ -148,3 +148,134 @@ describe("booking (BR-03, BR-04)", () => {
     expect(await countTickets(event.id)).toBe(2);
   });
 });
+
+describe("discount codes at checkout", () => {
+  async function codeFor(
+    eventId: string,
+    input: Partial<{
+      code: string;
+      kind: string;
+      value: number;
+      maxUses: number | null;
+      usedCount: number;
+      isActive: boolean;
+      expiresAt: Date | null;
+    }> = {},
+  ) {
+    return prisma.discountCode.create({
+      data: {
+        eventId,
+        code: input.code ?? "STUDENT20",
+        kind: input.kind ?? "percent",
+        value: input.value ?? 20,
+        maxUses: input.maxUses ?? null,
+        usedCount: input.usedCount ?? 0,
+        isActive: input.isActive ?? true,
+        expiresAt: input.expiresAt ?? null,
+      },
+    });
+  }
+
+  it("applies a percentage to every ticket and records what was paid", async () => {
+    const attendee = await makeUser("attendee");
+    const { event } = await onSaleEvent();
+    const type = await makeType(event.id, { quantity: 5, priceCents: 12_000 });
+    const code = await codeFor(event.id);
+
+    await bookTickets(attendee, event.id, type.id, 2, "student20");
+
+    const rows = await prisma.ticket.findMany({ where: { eventId: event.id } });
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.pricePaidCents).toBe(9_600);
+      expect(row.discountCodeId).toBe(code.id);
+    }
+
+    const stored = await prisma.discountCode.findUnique({
+      where: { id: code.id },
+      select: { usedCount: true },
+    });
+    // One booking is one use, even though it bought two seats.
+    expect(stored?.usedCount).toBe(1);
+  });
+
+  it("subtracts a rand amount and never goes below zero", async () => {
+    const attendee = await makeUser("attendee");
+    const { event } = await onSaleEvent();
+    const type = await makeType(event.id, { quantity: 3, priceCents: 8_000 });
+    await codeFor(event.id, {
+      code: "BIGSAVER",
+      kind: "amount",
+      value: 10_000,
+    });
+
+    await bookTickets(attendee, event.id, type.id, 1, "BIGSAVER");
+
+    const [row] = await prisma.ticket.findMany({ where: { eventId: event.id } });
+    expect(row.pricePaidCents).toBe(0);
+  });
+
+  it("keeps the list price when no code is used", async () => {
+    const attendee = await makeUser("attendee");
+    const { event } = await onSaleEvent();
+    const type = await makeType(event.id, { quantity: 3, priceCents: 12_000 });
+
+    await bookTickets(attendee, event.id, type.id, 1);
+
+    const [row] = await prisma.ticket.findMany({ where: { eventId: event.id } });
+    expect(row.pricePaidCents).toBe(12_000);
+    expect(row.discountCodeId).toBeNull();
+  });
+
+  it("refuses a code from another event and writes nothing", async () => {
+    const attendee = await makeUser("attendee");
+    const { event } = await onSaleEvent();
+    const type = await makeType(event.id, { quantity: 5 });
+    const other = await makeEvent(await makeUser("organiser"), {
+      status: "published",
+    });
+    await codeFor(other.id, { code: "FOREIGN" });
+
+    await expect(
+      bookTickets(attendee, event.id, type.id, 1, "FOREIGN"),
+    ).rejects.toThrow(/not a valid code/);
+    expect(await countTickets(event.id)).toBe(0);
+  });
+
+  it("refuses codes that are off, expired or used up", async () => {
+    const attendee = await makeUser("attendee");
+    const { event } = await onSaleEvent();
+    const type = await makeType(event.id, { quantity: 5 });
+    await codeFor(event.id, { code: "OFF", isActive: false });
+    await codeFor(event.id, {
+      code: "OLD",
+      expiresAt: new Date(Date.now() - 60_000),
+    });
+    await codeFor(event.id, {
+      code: "SPENT",
+      maxUses: 1,
+      usedCount: 1,
+    });
+
+    for (const code of ["OFF", "OLD", "SPENT"]) {
+      await expect(
+        bookTickets(attendee, event.id, type.id, 1, code),
+      ).rejects.toThrow(/switched off|expired|used up/);
+    }
+    expect(await countTickets(event.id)).toBe(0);
+  });
+
+  it("lets a limited code be spent only once", async () => {
+    const attendee = await makeUser("attendee");
+    const { event } = await onSaleEvent();
+    const type = await makeType(event.id, { quantity: 10, priceCents: 10_000 });
+    await codeFor(event.id, { code: "ONCE", maxUses: 1, value: 50 });
+
+    await bookTickets(attendee, event.id, type.id, 3, "ONCE");
+
+    await expect(
+      bookTickets(attendee, event.id, type.id, 1, "ONCE"),
+    ).rejects.toThrow(/used up/);
+    expect(await countTickets(event.id)).toBe(3);
+  });
+});

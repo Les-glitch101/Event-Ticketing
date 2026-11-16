@@ -86,18 +86,27 @@ export function makeType(
   });
 }
 
-export function makeTicket(input: {
+export async function makeTicket(input: {
   eventId: string;
   ticketTypeId: string;
   attendeeId: string;
   status?: string;
+  pricePaidCents?: number;
 }) {
+  // Fixtures default to what the type charges, which is what booking would
+  // have recorded unless a discount code was applied.
+  const type = await prisma.ticketType.findUnique({
+    where: { id: input.ticketTypeId },
+    select: { priceCents: true },
+  });
+
   return prisma.ticket.create({
     data: {
       eventId: input.eventId,
       ticketTypeId: input.ticketTypeId,
       attendeeId: input.attendeeId,
       code: `TIXTEST${String(nextId()).padStart(6, "0")}`,
+      pricePaidCents: input.pricePaidCents ?? type?.priceCents ?? 0,
       status: input.status ?? "valid",
     },
   });

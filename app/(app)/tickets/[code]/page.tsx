@@ -71,8 +71,13 @@ export default async function TicketPage({ params }: PageProps) {
       </div>
 
       <p className="event-meta">
-        {ticket.ticketType.name} &middot;{" "}
-        {formatRand(ticket.ticketType.priceCents)}
+        {ticket.ticketType.name} &middot; Paid{" "}
+        {formatRand(ticket.pricePaidCents)}
+        {ticket.discountCode ?
+          ` with code ${ticket.discountCode.code}`
+        : ticket.pricePaidCents < ticket.ticketType.priceCents
+          ? ` (was ${formatRand(ticket.ticketType.priceCents)})`
+          : ""}
       </p>
 
       {qr ? (
@@ -91,7 +96,7 @@ export default async function TicketPage({ params }: PageProps) {
               when: formatWhen(ticket.event.startsAt),
               venue: ticket.event.venue,
               typeName: ticket.ticketType.name,
-              price: formatRand(ticket.ticketType.priceCents),
+              price: formatRand(ticket.pricePaidCents),
               attendeeName: user.name,
               code: ticket.code,
               qr,

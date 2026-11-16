@@ -184,8 +184,16 @@ are stored uppercase and are unique per event, so `student20` and `STUDENT20`
 are the same code. A code is either a percentage from 1 to 100 or a rand amount,
 with an optional use limit and an optional expiry in Johannesburg time, and it
 can be switched off without deleting it. The list shows active, off, expired
-and used-up states from those values. The booking form does not apply codes yet;
-that is the next step.
+and used-up states from those values.
+
+Checkout takes an optional code. It is checked against that event only, then
+applied inside the same transaction that takes the seats, so a refusal writes
+nothing. One booking counts as one use of the code, regardless of how many seats
+it buys, and the claim on a limited code is a guarded update so two bookings
+cannot spend the last use twice. Each ticket stores `pricePaidCents` and
+`discountCodeId` at the moment of sale: the type's price can change later, but a
+receipt cannot. The dashboard adds those snapshots rather than multiplying the
+current list price, so revenue reflects what was actually paid.
 
 ### Your profile
 
