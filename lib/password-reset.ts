@@ -1,8 +1,8 @@
 import bcrypt from "bcryptjs";
 
+import { sendEmail } from "@/lib/email";
 import { generateOtp, isOtpExpired } from "@/lib/otp";
 import { prisma } from "@/lib/prisma";
-import { sendSms } from "@/lib/sms";
 
 const CODE_COST = 10;
 const TTL_MINUTES = 15;
@@ -11,16 +11,16 @@ const RESEND_SECONDS = 60;
 
 export type ResetIssueResult = { preview: boolean };
 
-// Only an account with a cell number can reset this way. A missing number is
-// not reported to the caller, so the form cannot be used to learn which
-// addresses have accounts.
+// Every account has an email address, so a reset code can always be issued. A
+// missing account is not reported to the caller, so the form cannot be used to
+// learn which addresses are registered.
 export async function issueResetCode(userId: string): Promise<ResetIssueResult> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { phone: true },
+    select: { email: true },
   });
-  if (!user?.phone) {
-    throw new Error("This account has no cell number to send a code to.");
+  if (!user) {
+    throw new Error("This account no longer exists.");
   }
 
   const code = generateOtp();
@@ -33,10 +33,11 @@ export async function issueResetCode(userId: string): Promise<ResetIssueResult> 
     update: { codeHash, expiresAt, attempts: 0, createdAt: new Date() },
   });
 
-  const result = await sendSms(
-    user.phone,
-    `Your Event Ticketing password reset code is ${code}. It expires in ${TTL_MINUTES} minutes.`,
-  );
+  const result = await sendEmail({
+    to: user.email,
+    subject: "Your Event Ticketing password reset code",
+    text: `Your Event Ticketing password reset code is ${code}. It expires in ${TTL_MINUTES} minutes.`,
+  });
 
   await prisma.passwordReset.update({
     where: { userId },

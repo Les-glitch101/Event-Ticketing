@@ -35,8 +35,8 @@ export function UpdatePhoneForm({ currentPhone }: { currentPhone: string | null 
           required
         />
         <p className="hint">
-          Changing it sends a new code, because the new number has not been
-          confirmed yet.
+          Used as contact information only; your email is what verifies the
+          account.
         </p>
         {state.fieldErrors?.phone ? (
           <p className="field-error">{state.fieldErrors.phone}</p>
@@ -44,7 +44,7 @@ export function UpdatePhoneForm({ currentPhone }: { currentPhone: string | null 
       </div>
 
       <button className="btn" type="submit" disabled={pending}>
-        {pending ? "Saving..." : "Save and send a code"}
+        {pending ? "Saving..." : "Save number"}
       </button>
     </form>
   );

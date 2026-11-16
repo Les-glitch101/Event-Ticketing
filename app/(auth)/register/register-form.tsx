@@ -68,7 +68,7 @@ export function RegisterForm() {
           required
         />
         <p className="hint">
-          A South African mobile number. We will use it to confirm it is you.
+          A South African mobile number, kept as contact information.
         </p>
         {state.fieldErrors?.phone ? (
           <p className="field-error">{state.fieldErrors.phone}</p>

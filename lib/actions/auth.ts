@@ -4,7 +4,7 @@ import bcrypt from "bcryptjs";
 import { redirect } from "next/navigation";
 
 import type { AuthState } from "@/lib/auth-types";
-import { issueVerificationCode } from "@/lib/phone-verification";
+import { issueVerificationCode } from "@/lib/email-verification";
 import { prisma } from "@/lib/prisma";
 import { clearSessionCookie, setSessionCookie } from "@/lib/session";
 import {
@@ -77,7 +77,7 @@ export async function registerAction(
 
   await setSessionCookie(userId);
 
-  // The account exists now, so a failed SMS must not be reported as a failed
+  // The account exists now, so a failed email must not be reported as a failed
   // registration: the verification page offers a resend instead.
   let sent = true;
   try {
@@ -86,7 +86,7 @@ export async function registerAction(
     sent = false;
   }
 
-  redirect(sent ? "/verify-phone" : "/verify-phone?send=failed");
+  redirect(sent ? "/verify-email" : "/verify-email?send=failed");
 }
 
 export async function signInAction(

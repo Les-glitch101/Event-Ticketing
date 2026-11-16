@@ -23,6 +23,7 @@ async function main() {
       name: "Naledi Khumalo",
       email: "admin@example.com",
       passwordHash,
+      emailVerifiedAt: new Date(),
       role: "admin",
     },
   });
@@ -32,6 +33,7 @@ async function main() {
       name: "Sipho Dlamini",
       email: "organiser@example.com",
       passwordHash,
+      emailVerifiedAt: new Date(),
       role: "organiser",
     },
   });
@@ -41,6 +43,7 @@ async function main() {
       name: "Anele Mokoena",
       email: "organiser2@example.com",
       passwordHash,
+      emailVerifiedAt: new Date(),
       role: "organiser",
     },
   });
@@ -50,6 +53,7 @@ async function main() {
       name: "Thandi Mokoena",
       email: "attendee@example.com",
       passwordHash,
+      emailVerifiedAt: new Date(),
       role: "attendee",
     },
   });
@@ -59,6 +63,7 @@ async function main() {
       name: "Karabo Nkosi",
       email: "attendee2@example.com",
       passwordHash,
+      emailVerifiedAt: new Date(),
       role: "attendee",
     },
   });

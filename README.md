@@ -113,7 +113,8 @@ server and never read from the form, so nobody can post `role=admin` and promote
 themselves. Organiser and admin accounts exist only through the seed script.
 The form asks for a cell number and stores it in international form
 (`082 123 4567` becomes `+27821234567`), then sends the person to
-`/verify-phone` for a one-time code (see below).
+`/verify-email` for a one-time code (see below). The number is kept as contact
+information; identity is confirmed by email.
 
 ### What the server checks
 
@@ -132,76 +133,48 @@ JavaScript or editing the DOM changes nothing:
 The last row is BR-14 in the plan: a failed sign-in never says which field was
 wrong, so the form cannot be used to discover which addresses have accounts.
 
-### Verifying a cell number
+### Verifying your email
 
-Registration ends on `/verify-phone`: a six-digit code goes to the number, and
-the account is marked verified (`User.phoneVerifiedAt`) only when the right code
-is entered. The code is stored as a bcrypt hash, expires after ten minutes,
-allows five wrong attempts, and can be resent after a minute; a new code
-replaces the old one, so an older SMS stops working. Until a number is
-confirmed, every app page redirects back to `/verify-phone`, and booking or
-cancelling refuses an unverified attendee even if the request is posted
-directly. Accounts made before numbers existed (the seeded users) have no
-number and are let through rather than locked out.
+Registration ends on `/verify-email`: a six-digit code is emailed to the address
+on the account, and the account is marked verified (`User.emailVerifiedAt`) only
+when the right code is entered. The code is stored as a bcrypt hash, expires
+after ten minutes, allows five wrong attempts, and can be resent after a minute;
+a new code replaces the old one, so an older email stops working. Until the
+address is confirmed, every app page redirects back to `/verify-email`, and
+booking or cancelling refuses an unverified attendee even if the request is
+posted directly. Accounts that existed before this change were marked verified
+by the migration, so the seeded accounts keep working.
 
-Delivery uses Twilio's Messages API. Add these to `.env`:
+Delivery uses SendGrid's v3 Mail Send API from `lib/email.ts`. Add these to
+`.env.local`:
 
-| Variable              | What it is                                  |
-| --------------------- | ------------------------------------------- |
-| `TWILIO_ACCOUNT_SID`  | Account SID from the Twilio console         |
-| `TWILIO_AUTH_TOKEN`   | Auth token for that account                 |
-| `TWILIO_FROM_NUMBER`  | Sending number, in `+27...` or `+1...` form |
+| Variable          | What it is                                          |
+| ----------------- | --------------------------------------------------- |
+| `SENDGRID_API_KEY`| API key with the Mail Send permission               |
+| `EMAIL_FROM`      | A sender address verified in SendGrid               |
+| `EMAIL_FROM_NAME` | Optional display name, for example Event Ticketing  |
 
-With no credentials in development, the code is printed in the server terminal
-as `[sms preview]` and the page says where it went; nothing pretends an SMS was
-delivered. The verify page and the reset page also show it in a panel marked
-**Development only**, so testing does not depend on watching the terminal. That
-panel reads a value written only on the preview path and only outside
-production; a real send clears it, and production never creates it. In
-production a missing configuration is an error rather than a preview.
-
-On the Twilio One Console trial, a custom message body is refused with
-**572006 (Invalid template name)**: the trial only sends the preset templates in
-the SMS *Try it out* panel, from a per-recipient trial number. Upgrading removes
-that limit. Trial accounts also text only verified numbers (up to five) and
-expire after 30 days. Until the account is upgraded, leave these variables out
-(or commented) and the app stays in preview. See the
-[Twilio trial restrictions](https://www.twilio.com/docs/usage/trials).
+With no key in development, the message prints as `[email preview] ...` in the
+server terminal and the verify page shows the code in a panel marked
+**Development only**; nothing pretends an email was delivered. The panel reads a
+value written only on the preview path and only outside production, a real send
+clears it, and production refuses to run without configuration rather than
+pretending. The reset page uses the same preview.
 
 To get the three values:
 
-1. Sign up at [twilio.com/try-twilio](https://www.twilio.com/try-twilio) using a
-   South African number. A trial can only text the country it was opened in,
-   so the sign-up number decides that.
-2. The Console home page shows the **Account SID** and **Auth Token**.
-3. A trial sender is assigned for you. The SMS *Try it out* panel shows it as
-   the read-only **From** number, for example `+1737...`; copy that into
-   `TWILIO_FROM_NUMBER`. That is the sender, not your phone. Once upgraded, pick
-   one of your own numbers under **Phone Numbers → Manage**.
-4. On the same *Try it out* panel, add the phone that should receive the code.
-   Trial accounts can only text verified numbers; an unverified one is refused
-   with error 21608.
-5. Put the three values in `.env.local` and restart the dev server. Register
-   again or press **Send a new code**; the terminal stops printing a preview
-   once the keys are loaded.
-
-### Email
-
-`lib/email.ts` sends through SendGrid, Twilio's email product, with a plain
-`fetch`. It is a separate account and API key from SMS. Add these to
-`.env.local`:
-
-| Variable          | What it is                                       |
-| ----------------- | ------------------------------------------------ |
-| `SENDGRID_API_KEY`| API key with the Mail Send permission            |
-| `EMAIL_FROM`      | A sender address verified in SendGrid            |
-| `EMAIL_FROM_NAME` | Optional display name, for example Event Ticketing |
-
-Verify a single sender address (or authenticate a domain with SPF and DKIM) in
-SendGrid before sending; the free tier covers 100 emails a day. With no key in
-development a message prints as `[email preview] ...` in the terminal instead of
-being sent, and production refuses rather than pretending. The sender is wired
-but nothing uses it yet; ticket emails and PDFs come next.
+1. Create a free account at [sendgrid.com](https://sendgrid.com) (Twilio owns
+   SendGrid, but it is a separate login and API key).
+2. Under **Settings → Sender Authentication**, verify a **Single Sender** — the
+   address you want ticket email to come from. Click the link SendGrid emails
+   you. For a real deployment, authenticate a domain with SPF and DKIM instead.
+3. Under **Settings → API Keys**, create a **Restricted Key** with **Mail Send**
+   set to Full Access. Copy it once; it is not shown again.
+4. Put the key and the verified address in `.env.local`, then restart the dev
+   server. `EMAIL_FROM` is the sender, not the recipient; `EMAIL_FROM_NAME` is
+   optional.
+5. Register again or press **Send a new code**. The terminal stops printing a
+   preview once the keys are loaded. The free plan allows 100 emails a day.
 
 ### Discount codes
 
@@ -216,20 +189,19 @@ that is the next step.
 
 ### Your profile
 
-`/profile`, linked from the header once signed in, shows the account and the
-saved number. Saving a new cell number clears `phoneVerifiedAt`, deletes any
-unused code and sends a fresh one, so the new number goes through
-`/verify-phone` before the account is usable again.
+`/profile`, linked from the header once signed in, shows the account, whether
+the email is verified, and the saved cell number. The number is contact
+information only; saving a new one does not start a verification flow.
 
 ### Forgot password
 
 `/forgot-password`, linked from the sign-in page, takes the email address and
-texts a six-digit code to that account's confirmed cell number. The page says
-the same thing whether or not the address exists, so it cannot be used to find
-accounts. The code is stored hashed, expires after 15 minutes, allows five
-attempts and can be replaced after a minute. `/reset-password` takes the code
-and the new password, which follows the same rules as registration; a used code
-is deleted in the same transaction as the password change.
+emails a six-digit code to it. The page says the same thing whether or not the
+address exists, so it cannot be used to find accounts. The code is stored
+hashed, expires after 15 minutes, allows five attempts and can be replaced
+after a minute. `/reset-password` takes the code and the new password, which
+follows the same rules as registration; a used code is deleted in the same
+transaction as the password change.
 
 There are two organisers on purpose. Rule BR-12 says an organiser only reaches
 their own events, and that is hard to demonstrate with one of them.

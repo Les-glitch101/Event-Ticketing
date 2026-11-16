@@ -3,21 +3,21 @@
 import { useActionState, useEffect, useState } from "react";
 
 import {
-  resendPhoneCodeAction,
-  verifyPhoneAction,
-} from "@/lib/actions/phone";
+  resendEmailCodeAction,
+  verifyEmailAction,
+} from "@/lib/actions/verification";
+import type { EmailState } from "@/lib/email-types";
 import { OTP_RESEND_SECONDS } from "@/lib/otp-rules";
-import type { PhoneState } from "@/lib/phone-types";
 
-const initialState: PhoneState = {};
+const initialState: EmailState = {};
 
-export function VerifyPhoneForm({ waitSeconds }: { waitSeconds: number }) {
+export function VerifyEmailForm({ waitSeconds }: { waitSeconds: number }) {
   const [verifyState, verifyAction, verifying] = useActionState(
-    verifyPhoneAction,
+    verifyEmailAction,
     initialState,
   );
   const [resendState, resendAction, resending] = useActionState(
-    resendPhoneCodeAction,
+    resendEmailCodeAction,
     initialState,
   );
   const [remaining, setRemaining] = useState(waitSeconds);
@@ -70,7 +70,7 @@ export function VerifyPhoneForm({ waitSeconds }: { waitSeconds: number }) {
         </div>
 
         <button className="btn" type="submit" disabled={verifying}>
-          {verifying ? "Checking..." : "Verify number"}
+          {verifying ? "Checking..." : "Verify email"}
         </button>
       </form>
 

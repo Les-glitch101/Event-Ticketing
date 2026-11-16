@@ -42,14 +42,13 @@ export async function requireAttendee(): Promise<SessionUser> {
   }
 
   // The layout hides the app from an unconfirmed account; this repeats the rule
-  // for the actions, which can be posted to directly. Seeded accounts without a
-  // number are let through, as in the layout.
+  // for the actions, which can be posted to directly.
   const account = await prisma.user.findUnique({
     where: { id: user.id },
-    select: { phone: true, phoneVerifiedAt: true },
+    select: { emailVerifiedAt: true },
   });
-  if (account?.phone && !account.phoneVerifiedAt) {
-    redirect("/verify-phone");
+  if (account && !account.emailVerifiedAt) {
+    redirect("/verify-email");
   }
 
   return user;

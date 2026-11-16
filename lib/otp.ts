@@ -20,15 +20,16 @@ export function isOtpExpired(expiresAt: Date, now = new Date()) {
   return expiresAt.getTime() <= now.getTime();
 }
 
-// Shows enough of the number for the person to recognise it without printing
-// the whole thing into the page: +27821234567 becomes +27 82 ••• 4567.
-export function maskPhone(phone: string) {
-  const digits = phone.replace(/\D/g, "");
-  const local = digits.startsWith("27")
-    ? digits.slice(2)
-    : digits.replace(/^0/, "");
-  const last4 = local.slice(-4);
-  return `+27 ${local.slice(0, 2)} ••• ${last4}`;
+// Shows enough of the address to recognise it without printing the whole thing
+// into the page: leslesiamo@gmail.com becomes l•••••••••@gmail.com.
+export function maskEmail(email: string) {
+  const at = email.lastIndexOf("@");
+  if (at <= 0) {
+    return email;
+  }
+  const name = email.slice(0, at);
+  const domain = email.slice(at);
+  return `${name.slice(0, 1)}${"•".repeat(Math.max(3, name.length - 1))}${domain}`;
 }
 
 // Whole seconds left on the resend cooldown, never negative.

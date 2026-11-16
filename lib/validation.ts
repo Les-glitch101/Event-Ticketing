@@ -21,7 +21,7 @@ export function fieldErrorsFrom(issues: { path: PropertyKey[]; message: string }
 }
 
 // Cell numbers are stored in international form so they can be handed to an
-// SMS provider later without guessing the country. Spaces, dashes and brackets
+// a messaging provider later without guessing the country. Spaces, dashes and brackets
 // are typed by people, so they are removed before the shape is checked.
 const SA_MOBILE = /^(\+27|0)[6-8]\d{8}$/;
 

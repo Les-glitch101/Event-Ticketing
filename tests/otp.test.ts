@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   generateOtp,
   isOtpExpired,
-  maskPhone,
+  maskEmail,
   secondsUntilResend,
 } from "@/lib/otp";
 
@@ -36,13 +36,13 @@ describe("isOtpExpired", () => {
   });
 });
 
-describe("maskPhone", () => {
-  it("hides the middle of an international number", () => {
-    expect(maskPhone("+27821234567")).toBe("+27 82 ••• 4567");
+describe("maskEmail", () => {
+  it("keeps the first letter and the domain", () => {
+    expect(maskEmail("leslesiamo@gmail.com")).toBe("l•••••••••@gmail.com");
   });
 
-  it("handles a local number the same way", () => {
-    expect(maskPhone("0821234567")).toBe("+27 82 ••• 4567");
+  it("hides a short name completely after its first letter", () => {
+    expect(maskEmail("ab@example.com")).toBe("a•••@example.com");
   });
 });
 

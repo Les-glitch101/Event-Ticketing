@@ -36,16 +36,16 @@ export async function requestResetAction(
 
   const user = await prisma.user.findUnique({
     where: { email: parsed.data.email },
-    select: { id: true, phone: true },
+    select: { id: true },
   });
 
-  if (user?.phone) {
+  if (user) {
     const wait = await resetWaitSeconds(user.id);
     if (wait === 0) {
       try {
         await issueResetCode(user.id);
       } catch {
-        // A failed SMS is not reported: doing so would confirm the account.
+        // A failed email is not reported: doing so would confirm the account.
       }
     }
   }
@@ -65,7 +65,7 @@ export async function resetPasswordAction(
   const parsed = passwordSchema.safeParse(next);
   const fieldErrors: Record<string, string> = {};
   if (!/^\d{6}$/.test(code)) {
-    fieldErrors.code = "Enter the 6-digit code from the SMS.";
+    fieldErrors.code = "Enter the 6-digit code from the email.";
   }
   if (!parsed.success) {
     fieldErrors.password = parsed.error.issues[0]?.message ?? "Choose a new password.";

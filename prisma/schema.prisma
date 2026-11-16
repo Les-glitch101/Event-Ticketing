@@ -17,7 +17,7 @@ model User {
   name         String
   email        String   @unique
   phone           String?
-  phoneVerifiedAt DateTime?
+  emailVerifiedAt DateTime?
   passwordHash    String
   role            String    @default("attendee")
   isActive        Boolean   @default(true)
@@ -27,7 +27,7 @@ model User {
   tickets         Ticket[]  @relation("TicketAttendee")
   scannedTickets  Ticket[]  @relation("TicketCheckedInBy")
   checkIns        CheckIn[]
-  phoneVerification PhoneVerification?
+  emailVerification EmailVerification?
   passwordReset     PasswordReset?
 
   @@map("users")
@@ -35,11 +35,11 @@ model User {
 
 // One live code per account. A new code replaces the row rather than adding to
 // it, so there is nothing older left to guess.
-model PhoneVerification {
+model EmailVerification {
   id          String   @id @default(cuid())
   userId      String   @unique
   codeHash    String
-  // Set only when the app took the development preview path (no SMS provider),
+  // Set only when the app took the development preview path (no email provider),
   // so the code can be shown on the page. Never written in production.
   previewCode String?
   attempts    Int      @default(0)
@@ -48,11 +48,11 @@ model PhoneVerification {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@map("phone_verifications")
+  @@map("email_verifications")
 }
 
-// A reset code goes to the account's confirmed cell number. One live code per
-// account, replaced whenever a new one is asked for.
+// A reset code goes to the account's email address. One live code per account,
+// replaced whenever a new one is asked for.
 model PasswordReset {
   id          String   @id @default(cuid())
   userId      String   @unique

@@ -32,6 +32,8 @@ export async function makeUser(role: string): Promise<SessionUser> {
       // Never checked in these tests; hashing on every fixture would only slow
       // the suite down.
       passwordHash: "not-a-real-hash",
+      // Fixtures stand in for accounts that already confirmed their address.
+      emailVerifiedAt: new Date(),
       role,
     },
     select: { id: true, name: true, email: true, role: true },

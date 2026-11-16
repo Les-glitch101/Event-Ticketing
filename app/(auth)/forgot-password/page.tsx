@@ -12,8 +12,8 @@ export default function ForgotPasswordPage() {
     <main className="page narrow">
       <h1>Reset your password</h1>
       <p className="lede">
-        Enter the email you registered with. If that account has a confirmed
-        cell number, we will text a 6-digit code to it.
+        Enter the email you registered with and we will send a 6-digit code to
+        that address.
       </p>
 
       <ForgotPasswordForm />
