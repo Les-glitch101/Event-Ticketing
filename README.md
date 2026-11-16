@@ -160,10 +160,12 @@ panel reads a value written only on the preview path and only outside
 production; a real send clears it, and production never creates it. In
 production a missing configuration is an error rather than a preview.
 
-A Twilio trial is enough to demo this when the number used to sign up is South
-African, but trial accounts can only text numbers verified in the console (up to
-five), expire after 30 days, and a trial can restrict message bodies to Twilio's
-templates. Upgrading removes those limits; see the
+On the Twilio One Console trial, a custom message body is refused with
+**572006 (Invalid template name)**: the trial only sends the preset templates in
+the SMS *Try it out* panel, from a per-recipient trial number. Upgrading removes
+that limit. Trial accounts also text only verified numbers (up to five) and
+expire after 30 days. Until the account is upgraded, leave these variables out
+(or commented) and the app stays in preview. See the
 [Twilio trial restrictions](https://www.twilio.com/docs/usage/trials).
 
 To get the three values:
@@ -172,15 +174,16 @@ To get the three values:
    South African number. A trial can only text the country it was opened in,
    so the sign-up number decides that.
 2. The Console home page shows the **Account SID** and **Auth Token**.
-3. Under **Phone Numbers → Manage → Buy a number**, take the free trial number
-   and copy it in `+27...` form into `TWILIO_FROM_NUMBER`. That is the sender,
-   not your phone.
-4. Under **Phone Numbers → Verified caller IDs** (or the SMS *Try it out*
-   page), add the phone that should receive the code. Trial accounts can only
-   text verified numbers; an unverified one is refused with error 21608.
-5. Copy `.env.local.example` to `.env.local`, paste the three values, and
-   restart the dev server. Register again or press **Send a new code**; the
-   terminal no longer prints a preview once the keys are loaded.
+3. A trial sender is assigned for you. The SMS *Try it out* panel shows it as
+   the read-only **From** number, for example `+1737...`; copy that into
+   `TWILIO_FROM_NUMBER`. That is the sender, not your phone. Once upgraded, pick
+   one of your own numbers under **Phone Numbers → Manage**.
+4. On the same *Try it out* panel, add the phone that should receive the code.
+   Trial accounts can only text verified numbers; an unverified one is refused
+   with error 21608.
+5. Put the three values in `.env.local` and restart the dev server. Register
+   again or press **Send a new code**; the terminal stops printing a preview
+   once the keys are loaded.
 
 ### Email
 
