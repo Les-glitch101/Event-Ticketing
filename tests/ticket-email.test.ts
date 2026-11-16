@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest";
+
+import { formatRand } from "@/lib/datetime";
+import {
+  buildCalendarInvite,
+  buildTicketEmail,
+  buildTicketPdf,
+  type EmailTicket,
+} from "@/lib/ticket-email";
+
+const ticket: EmailTicket = {
+  code: "TIX7K4M9Q2XR",
+  pricePaidCents: 9_600,
+  ticketType: { name: "Standard", priceCents: 12_000 },
+  discountCode: { code: "STUDENT20" },
+  event: {
+    title: "Jazz Night, at the Lab",
+    venue: "The Lab, Braamfontein",
+    startsAt: new Date("2026-11-21T17:00:00Z"),
+    endsAt: new Date("2026-11-21T22:00:00Z"),
+  },
+};
+
+const second: EmailTicket = {
+  ...ticket,
+  code: "TIX3P8N5W6QD",
+  pricePaidCents: 12_000,
+  discountCode: null,
+};
+
+function pdfText(bytes: Uint8Array) {
+  return new TextDecoder("latin1").decode(bytes);
+}
+
+describe("ticket PDF for email", () => {
+  it("is a complete single-page PDF", () => {
+    const body = pdfText(buildTicketPdf(ticket, "Thandi Mokoena"));
+
+    expect(body.startsWith("%PDF-1.4\n")).toBe(true);
+    expect(body.endsWith("%%EOF\n")).toBe(true);
+    expect(body).toContain("/Type /Page ");
+    expect(body).toContain("/MediaBox [0 0 595.28 841.89]");
+    expect(body).toContain("/BaseFont /Helvetica");
+    expect(body).toContain("trailer");
+  });
+
+  it("prints the paid price, the code and the attendee", () => {
+    const body = pdfText(buildTicketPdf(ticket, "Thandi Mokoena"));
+
+    expect(body).toContain(formatRand(9_600));
+    expect(body).toContain("TIX7K4M9Q2XR");
+    expect(body).toContain("Thandi Mokoena");
+    expect(body).toContain("STUDENT20");
+  });
+
+  it("draws the QR as filled rectangles", () => {
+    const body = pdfText(buildTicketPdf(ticket, "Thandi Mokoena"));
+
+    // The matrix always has a finder pattern, so there are many filled modules.
+    const rectangles = body.match(/[\d.]+ [\d.]+ [\d.]+ [\d.]+ re\n/g) ?? [];
+    expect(rectangles.length).toBeGreaterThan(50);
+  });
+});
+
+describe("calendar invite", () => {
+  it("wraps the event in a VCALENDAR with UTC times", () => {
+    const ics = buildCalendarInvite(ticket);
+
+    expect(ics.startsWith("BEGIN:VCALENDAR\r\n")).toBe(true);
+    expect(ics).toContain("VERSION:2.0");
+    expect(ics).toContain("DTSTART:20261121T170000Z");
+    expect(ics).toContain("DTEND:20261121T220000Z");
+    expect(ics).toContain("UID:TIX7K4M9Q2XR@event-ticketing");
+    expect(ics.trimEnd().endsWith("END:VCALENDAR")).toBe(true);
+  });
+
+  it("escapes commas and semicolons in text fields", () => {
+    const ics = buildCalendarInvite(ticket);
+
+    expect(ics).toContain("SUMMARY:Jazz Night\\, at the Lab");
+    expect(ics).toContain("LOCATION:The Lab\\, Braamfontein");
+  });
+});
+
+describe("ticket email", () => {
+  it("uses the paid total and attaches one PDF per ticket plus an invite", () => {
+    const built = buildTicketEmail("Thandi Mokoena", [ticket, second]);
+
+    expect(built.subject).toBe("2 tickets for Jazz Night, at the Lab");
+    expect(built.text).toContain(`Paid: ${formatRand(21_600)}`);
+    expect(built.html).toContain(formatRand(21_600));
+
+    const pdfs = built.attachments.filter(
+      (file) => file.type === "application/pdf",
+    );
+    const invites = built.attachments.filter(
+      (file) => file.type === "text/calendar",
+    );
+
+    expect(pdfs).toHaveLength(2);
+    expect(invites).toHaveLength(1);
+    expect(pdfs.map((file) => file.filename)).toEqual([
+      "ticket-TIX7K4M9Q2XR.pdf",
+      "ticket-TIX3P8N5W6QD.pdf",
+    ]);
+    expect(invites[0].filename).toBe("event-JAZZNIGHTATTHELAB.ics");
+    expect(pdfText(pdfs[0].content).startsWith("%PDF-1.4")).toBe(true);
+    expect(new TextDecoder().decode(invites[0].content)).toContain(
+      "BEGIN:VCALENDAR",
+    );
+  });
+});

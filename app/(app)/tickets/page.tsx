@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { requireAttendee } from "@/lib/access";
-import { cancelTicketAction } from "@/lib/actions/tickets";
+import {
+  cancelTicketAction,
+  resendTicketEmailAction,
+} from "@/lib/actions/tickets";
 import { formatRand, formatWhen } from "@/lib/datetime";
 import { listMyTickets } from "@/lib/tickets";
 
@@ -26,7 +29,7 @@ const STATUS_CLASS: Record<string, string> = {
 
 type Ticket = Awaited<ReturnType<typeof listMyTickets>>[number];
 type PageProps = {
-  searchParams: Promise<{ cancelled?: string; problem?: string }>;
+  searchParams: Promise<{ cancelled?: string; problem?: string; resent?: string }>;
 };
 
 function TicketCard({ ticket }: { ticket: Ticket }) {
@@ -68,6 +71,15 @@ function TicketCard({ ticket }: { ticket: Ticket }) {
         <Link href={`/tickets/${ticket.code}`}>{ticket.code}</Link>
       </p>
 
+      {ticket.status !== "cancelled" ? (
+        <form action={resendTicketEmailAction}>
+          <input type="hidden" name="ticketId" value={ticket.id} />
+          <button className="btn btn-quiet btn-small" type="submit">
+            Email ticket again
+          </button>
+        </form>
+      ) : null}
+
       {ticket.status === "used" && ticket.checkedInAt ? (
         <p className="event-meta">
           Checked in {formatWhen(ticket.checkedInAt)}
@@ -95,7 +107,7 @@ function TicketCard({ ticket }: { ticket: Ticket }) {
 
 export default async function MyTicketsPage({ searchParams }: PageProps) {
   const user = await requireAttendee();
-  const { cancelled, problem } = await searchParams;
+  const { cancelled, problem, resent } = await searchParams;
   const tickets = await listMyTickets(user);
 
   const now = new Date();
@@ -122,6 +134,18 @@ export default async function MyTicketsPage({ searchParams }: PageProps) {
       {problem ? (
         <p className="form-error" role="alert">
           {problem}
+        </p>
+      ) : null}
+
+      {resent === "sent" ? (
+        <p className="notice" role="status">
+          The ticket PDF and calendar invite have been emailed to your account
+          address.
+        </p>
+      ) : resent === "preview" ? (
+        <p className="notice" role="status">
+          <strong>Development only.</strong> Email is not configured, so the
+          ticket email was printed in the server terminal instead.
         </p>
       ) : null}
 

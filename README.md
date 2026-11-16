@@ -331,6 +331,24 @@ signal at the door.
   so the browser's print dialog puts the ticket on paper — or saves it as a PDF
   itself, if that is the route you prefer.
 
+### Ticket email
+
+A completed booking emails the tickets. `lib/ticket-email.ts` builds one message
+for the whole booking: a PDF per ticket and a single `.ics` calendar invite for
+the event. It goes through the same SendGrid adapter as the verification codes,
+now with attachments.
+
+The emailed PDF is built on the server, so it cannot use the browser canvas the
+on-screen download uses. It is a second, smaller writer: Helvetica text and the
+QR matrix drawn as rectangles, no image encoder and no PDF library. It prints
+the paid price, so a discounted ticket reads `R96.00 with STUDENT20 (was
+R120.00)`.
+
+- A mail failure never fails the booking. The event page says whether the email
+  was sent, printed as a development preview, or could not be sent.
+- **Email ticket again** on a My tickets card resends that one ticket, scoped by
+  attendee id inside the query, and the page reports the result.
+
 ### Cancelling a ticket
 
 A valid ticket has a "Cancel this ticket" disclosure on both the My tickets card

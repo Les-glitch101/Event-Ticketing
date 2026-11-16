@@ -6,11 +6,18 @@
 // the server terminal and flagged as a preview. In production a missing
 // configuration is an error, never a silent success.
 
+export type EmailAttachment = {
+  filename: string;
+  content: Uint8Array;
+  type: string;
+};
+
 type EmailInput = {
   to: string;
   subject: string;
   text: string;
   html?: string;
+  attachments?: EmailAttachment[];
 };
 
 type SendResult = {
@@ -40,8 +47,11 @@ export async function sendEmail(input: EmailInput): Promise<SendResult> {
         "Email is not configured: set SENDGRID_API_KEY and EMAIL_FROM.",
       );
     }
+    const attached = input.attachments?.length
+      ? `\n[attachments: ${input.attachments.map((file) => file.filename).join(", ")}]`
+      : "";
     console.log(
-      `[email preview] to ${input.to}: ${input.subject}\n${input.text}`,
+      `[email preview] to ${input.to}: ${input.subject}\n${input.text}${attached}`,
     );
     return { delivered: false, preview: true };
   }
@@ -63,6 +73,16 @@ export async function sendEmail(input: EmailInput): Promise<SendResult> {
         { type: "text/plain", value: input.text },
         ...(input.html ? [{ type: "text/html", value: input.html }] : []),
       ],
+      ...(input.attachments?.length
+        ? {
+            attachments: input.attachments.map((file) => ({
+              content: Buffer.from(file.content).toString("base64"),
+              filename: file.filename,
+              type: file.type,
+              disposition: "attachment",
+            })),
+          }
+        : {}),
     }),
   });
 

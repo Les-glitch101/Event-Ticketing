@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 type PageProps = {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ booked?: string }>;
+  searchParams: Promise<{ booked?: string; email?: string }>;
 };
 
 // The event name belongs in the tab title, so a link shared in a group chat
@@ -35,7 +35,7 @@ export async function generateMetadata({
 
 export default async function EventPage({ params, searchParams }: PageProps) {
   const { id } = await params;
-  const { booked } = await searchParams;
+  const { booked, email } = await searchParams;
 
   // US-07: the same gate the public list uses. A draft, a cancelled event or
   // one that has already started is not found, so a copied link shows nothing.
@@ -121,6 +121,23 @@ export default async function EventPage({ params, searchParams }: PageProps) {
               </li>
             ))}
           </ul>
+
+          {email === "sent" ? (
+            <p className="notice" role="status">
+              The PDF tickets and a calendar invite are on their way to your
+              account email.
+            </p>
+          ) : email === "preview" ? (
+            <p className="notice" role="status">
+              <strong>Development only.</strong> Email is not configured, so the
+              ticket email was printed in the server terminal instead.
+            </p>
+          ) : email === "failed" ? (
+            <p className="notice">
+              The tickets are reserved, but the email could not be sent. Use
+              &ldquo;Email ticket again&rdquo; from My tickets.
+            </p>
+          ) : null}
         </section>
       ) : null}
 
