@@ -1,8 +1,15 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { bookTickets } from "@/lib/booking";
 
-import { makeEvent, makeTicket, makeType, makeUser, prisma, resetDb } from "./helpers";
+import {
+  bookAndPay,
+  makeEvent,
+  makeTicket,
+  makeType,
+  makeUser,
+  prisma,
+  resetDb,
+} from "./helpers";
 
 beforeEach(async () => {
   await resetDb();
@@ -26,7 +33,7 @@ describe("booking (BR-03, BR-04)", () => {
     const { event } = await onSaleEvent();
     const type = await makeType(event.id, { name: "Standard", quantity: 5 });
 
-    const tickets = await bookTickets(attendee, event.id, type.id, 1);
+    const tickets = await bookAndPay(attendee, event.id, type.id, 1);
 
     expect(tickets).toHaveLength(1);
     expect(tickets[0].code).toMatch(/^[0-9A-Z]{4}(-[0-9A-Z]{4}){5}-[0-9A-Z]{2}$/);
@@ -42,7 +49,7 @@ describe("booking (BR-03, BR-04)", () => {
     const { event } = await onSaleEvent();
     const type = await makeType(event.id, { quantity: 10 });
 
-    const tickets = await bookTickets(attendee, event.id, type.id, 3);
+    const tickets = await bookAndPay(attendee, event.id, type.id, 3);
 
     expect(tickets).toHaveLength(3);
     const codes = new Set(tickets.map((ticket) => ticket.code));
@@ -55,7 +62,7 @@ describe("booking (BR-03, BR-04)", () => {
     const { event } = await onSaleEvent();
     const type = await makeType(event.id, { name: "Student", quantity: 2 });
 
-    await expect(bookTickets(attendee, event.id, type.id, 3)).rejects.toThrow(
+    await expect(bookAndPay(attendee, event.id, type.id, 3)).rejects.toThrow(
       /Only 2 tickets are left on Student/,
     );
 
@@ -68,9 +75,9 @@ describe("booking (BR-03, BR-04)", () => {
     const { event } = await onSaleEvent();
     const type = await makeType(event.id, { quantity: 1 });
 
-    await bookTickets(attendee, event.id, type.id, 1);
+    await bookAndPay(attendee, event.id, type.id, 1);
 
-    await expect(bookTickets(attendee, event.id, type.id, 1)).rejects.toThrow(
+    await expect(bookAndPay(attendee, event.id, type.id, 1)).rejects.toThrow(
       /This ticket type just sold out/,
     );
     expect(await countTickets(event.id)).toBe(1);
@@ -81,7 +88,7 @@ describe("booking (BR-03, BR-04)", () => {
     const { event } = await onSaleEvent();
     const type = await makeType(event.id, { quantity: 20 });
 
-    await expect(bookTickets(attendee, event.id, type.id, 7)).rejects.toThrow(
+    await expect(bookAndPay(attendee, event.id, type.id, 7)).rejects.toThrow(
       /limited to 6 tickets/,
     );
     expect(await countTickets(event.id)).toBe(0);
@@ -93,7 +100,7 @@ describe("booking (BR-03, BR-04)", () => {
     const draft = await makeEvent(organiser, { status: "draft" });
     const type = await makeType(draft.id, { quantity: 5 });
 
-    await expect(bookTickets(attendee, draft.id, type.id, 1)).rejects.toThrow(
+    await expect(bookAndPay(attendee, draft.id, type.id, 1)).rejects.toThrow(
       /not on sale/,
     );
     expect(await countTickets(draft.id)).toBe(0);
@@ -108,7 +115,7 @@ describe("booking (BR-03, BR-04)", () => {
     const foreign = await makeType(other.id, { quantity: 5 });
 
     await expect(
-      bookTickets(attendee, event.id, foreign.id, 1),
+      bookAndPay(attendee, event.id, foreign.id, 1),
     ).rejects.toThrow(/not on this event/);
     expect(await countTickets(event.id)).toBe(0);
   });
@@ -126,7 +133,7 @@ describe("booking (BR-03, BR-04)", () => {
       await makeTicket({ eventId: event.id, ticketTypeId: type.id, attendeeId: early.id });
     }
 
-    await expect(bookTickets(attendee, event.id, type.id, 1)).rejects.toThrow(
+    await expect(bookAndPay(attendee, event.id, type.id, 1)).rejects.toThrow(
       /This event just sold out/,
     );
     expect(await countTickets(event.id)).toBe(3);
@@ -137,13 +144,13 @@ describe("booking (BR-03, BR-04)", () => {
     const { event } = await onSaleEvent();
     const type = await makeType(event.id, { quantity: 1 });
 
-    const [ticket] = await bookTickets(attendee, event.id, type.id, 1);
+    const [ticket] = await bookAndPay(attendee, event.id, type.id, 1);
     await prisma.ticket.update({
       where: { id: ticket.id },
       data: { status: "cancelled" },
     });
 
-    const [again] = await bookTickets(attendee, event.id, type.id, 1);
+    const [again] = await bookAndPay(attendee, event.id, type.id, 1);
     expect(again.code).not.toBe(ticket.code);
     expect(await countTickets(event.id)).toBe(2);
   });
@@ -182,7 +189,7 @@ describe("discount codes at checkout", () => {
     const type = await makeType(event.id, { quantity: 5, priceCents: 12_000 });
     const code = await codeFor(event.id);
 
-    await bookTickets(attendee, event.id, type.id, 2, "student20");
+    await bookAndPay(attendee, event.id, type.id, 2, "student20");
 
     const rows = await prisma.ticket.findMany({ where: { eventId: event.id } });
     expect(rows).toHaveLength(2);
@@ -209,7 +216,7 @@ describe("discount codes at checkout", () => {
       value: 10_000,
     });
 
-    await bookTickets(attendee, event.id, type.id, 1, "BIGSAVER");
+    await bookAndPay(attendee, event.id, type.id, 1, "BIGSAVER");
 
     const [row] = await prisma.ticket.findMany({ where: { eventId: event.id } });
     expect(row.pricePaidCents).toBe(0);
@@ -220,7 +227,7 @@ describe("discount codes at checkout", () => {
     const { event } = await onSaleEvent();
     const type = await makeType(event.id, { quantity: 3, priceCents: 12_000 });
 
-    await bookTickets(attendee, event.id, type.id, 1);
+    await bookAndPay(attendee, event.id, type.id, 1);
 
     const [row] = await prisma.ticket.findMany({ where: { eventId: event.id } });
     expect(row.pricePaidCents).toBe(12_000);
@@ -237,7 +244,7 @@ describe("discount codes at checkout", () => {
     await codeFor(other.id, { code: "FOREIGN" });
 
     await expect(
-      bookTickets(attendee, event.id, type.id, 1, "FOREIGN"),
+      bookAndPay(attendee, event.id, type.id, 1, "FOREIGN"),
     ).rejects.toThrow(/not a valid code/);
     expect(await countTickets(event.id)).toBe(0);
   });
@@ -259,7 +266,7 @@ describe("discount codes at checkout", () => {
 
     for (const code of ["OFF", "OLD", "SPENT"]) {
       await expect(
-        bookTickets(attendee, event.id, type.id, 1, code),
+        bookAndPay(attendee, event.id, type.id, 1, code),
       ).rejects.toThrow(/switched off|expired|used up/);
     }
     expect(await countTickets(event.id)).toBe(0);
@@ -271,10 +278,10 @@ describe("discount codes at checkout", () => {
     const type = await makeType(event.id, { quantity: 10, priceCents: 10_000 });
     await codeFor(event.id, { code: "ONCE", maxUses: 1, value: 50 });
 
-    await bookTickets(attendee, event.id, type.id, 3, "ONCE");
+    await bookAndPay(attendee, event.id, type.id, 3, "ONCE");
 
     await expect(
-      bookTickets(attendee, event.id, type.id, 1, "ONCE"),
+      bookAndPay(attendee, event.id, type.id, 1, "ONCE"),
     ).rejects.toThrow(/used up/);
     expect(await countTickets(event.id)).toBe(3);
   });

@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 
 import { BookTicketForm } from "@/components/book-ticket-form";
 import { bookTicketsAction } from "@/lib/actions/tickets";
-import { MAX_TICKETS_PER_BOOKING } from "@/lib/booking";
+import { activeHoldsByType, MAX_TICKETS_PER_BOOKING } from "@/lib/booking";
 import { formatRand, formatWhen } from "@/lib/datetime";
 import { findPublicEvent, soldByType } from "@/lib/events";
 import { getCurrentUser } from "@/lib/session";
@@ -13,7 +13,6 @@ export const dynamic = "force-dynamic";
 
 type PageProps = {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ booked?: string; email?: string }>;
 };
 
 // The event name belongs in the tab title, so a link shared in a group chat
@@ -33,9 +32,8 @@ export async function generateMetadata({
   };
 }
 
-export default async function EventPage({ params, searchParams }: PageProps) {
+export default async function EventPage({ params }: PageProps) {
   const { id } = await params;
-  const { booked, email } = await searchParams;
 
   // US-07: the same gate the public list uses. A draft, a cancelled event or
   // one that has already started is not found, so a copied link shows nothing.
@@ -45,24 +43,30 @@ export default async function EventPage({ params, searchParams }: PageProps) {
   }
 
   // Cancelled tickets return their seat, so only valid and used ones count.
-  const [sold, user] = await Promise.all([
+  const [sold, held, user] = await Promise.all([
     soldByType(event.id),
+    activeHoldsByType(event.id),
     getCurrentUser(),
   ]);
   const soldTotal = [...sold.values()].reduce(
     (total, count) => total + count,
     0,
   );
-  const remaining = Math.max(event.capacity - soldTotal, 0);
+  const heldTotal = [...held.values()].reduce(
+    (total, count) => total + count,
+    0,
+  );
+  const remaining = Math.max(event.capacity - soldTotal - heldTotal, 0);
 
   const types = event.ticketTypes.map((type) => ({
     id: type.id,
     name: type.name,
     priceCents: type.priceCents,
-    left: Math.max(type.quantity - (sold.get(type.id) ?? 0), 0),
+    left: Math.max(
+      type.quantity - (sold.get(type.id) ?? 0) - (held.get(type.id) ?? 0),
+      0,
+    ),
   }));
-
-  const bookedCodes = booked ? booked.split(",").filter(Boolean) : [];
 
   return (
     <main className="page">
@@ -107,40 +111,6 @@ export default async function EventPage({ params, searchParams }: PageProps) {
         </div>
       </dl>
 
-      {bookedCodes.length > 0 ? (
-        <section className="panel">
-          <h2>{bookedCodes.length === 1 ? "Your ticket" : "Your tickets"}</h2>
-          <p>
-            Reserved and in your name. Open the ticket for the QR code the door
-            scans, or find it later under My tickets.
-          </p>
-          <ul className="list-plain">
-            {bookedCodes.map((code) => (
-              <li key={code}>
-                <Link href={`/tickets/${code}`}>{code}</Link>
-              </li>
-            ))}
-          </ul>
-
-          {email === "sent" ? (
-            <p className="notice" role="status">
-              The PDF tickets and a calendar invite are on their way to your
-              account email.
-            </p>
-          ) : email === "preview" ? (
-            <p className="notice" role="status">
-              <strong>Development only.</strong> Email is not configured, so the
-              ticket email was printed in the server terminal instead.
-            </p>
-          ) : email === "failed" ? (
-            <p className="notice">
-              The tickets are reserved, but the email could not be sent. Use
-              &ldquo;Email ticket again&rdquo; from My tickets.
-            </p>
-          ) : null}
-        </section>
-      ) : null}
-
       <section className="panel">
         <div className="panel-head">
           <h2>Ticket types</h2>
@@ -150,7 +120,8 @@ export default async function EventPage({ params, searchParams }: PageProps) {
         </div>
         <p className="hint">
           One ticket is one seat. A type stays listed once it is gone, so you can
-          still see what was on sale.
+          still see what was on sale. Seats held while someone is paying are not
+          counted as left.
         </p>
 
         <div className="table-wrap">

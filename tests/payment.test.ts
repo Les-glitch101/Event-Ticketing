@@ -1,0 +1,255 @@
+import { beforeEach, describe, expect, it } from "vitest";
+
+import {
+  activeHoldsByType,
+  findCheckout,
+  findReceipt,
+  payReservation,
+  reserveTickets,
+} from "@/lib/booking";
+
+import { makeEvent, makeType, makeUser, prisma, resetDb } from "./helpers";
+
+beforeEach(async () => {
+  await resetDb();
+});
+
+async function onSale(quantity = 5, priceCents = 12_000) {
+  const organiser = await makeUser("organiser");
+  const attendee = await makeUser("attendee");
+  const event = await makeEvent(organiser, { status: "published" });
+  const type = await makeType(event.id, { quantity, priceCents });
+  return { organiser, attendee, event, type };
+}
+
+function paymentFor(reference: string) {
+  return prisma.payment.findUnique({ where: { reference } });
+}
+
+describe("reservation", () => {
+  it("records a reference and a quote without issuing a ticket", async () => {
+    const { attendee, event, type } = await onSale();
+
+    const reserved = await reserveTickets(attendee, event.id, type.id, 2);
+
+    expect(reserved.reference).toMatch(/^PAY-[0-9A-F]{10}$/);
+    const payment = await paymentFor(reserved.reference);
+    expect(payment).not.toBeNull();
+    expect(payment?.status).toBe("pending");
+    expect(payment?.quantity).toBe(2);
+    expect(payment?.unitPriceCents).toBe(12_000);
+    expect(payment?.totalCents).toBe(24_000);
+    expect(payment?.paidAt).toBeNull();
+    expect(await prisma.ticket.count()).toBe(0);
+  });
+
+  it("holds the seats against another reservation", async () => {
+    const { attendee, event, type } = await onSale(2);
+    const other = await makeUser("attendee");
+
+    await reserveTickets(attendee, event.id, type.id, 1);
+
+    await expect(
+      reserveTickets(other, event.id, type.id, 2),
+    ).rejects.toThrow(/Only 1 ticket is left/);
+  });
+
+  it("reports live holds for the event page and drops them at expiry", async () => {
+    const { attendee, event, type } = await onSale(5);
+    await reserveTickets(attendee, event.id, type.id, 2);
+
+    expect((await activeHoldsByType(event.id)).get(type.id)).toBe(2);
+
+    await prisma.payment.updateMany({
+      where: { eventId: event.id },
+      data: { expiresAt: new Date(Date.now() - 60_000) },
+    });
+
+    expect((await activeHoldsByType(event.id)).get(type.id)).toBeUndefined();
+  });
+
+  it("lets the hold expire so the seats can be reserved again", async () => {
+    const { attendee, event, type } = await onSale(1);
+    const other = await makeUser("attendee");
+    const { reference } = await reserveTickets(attendee, event.id, type.id, 1);
+
+    await prisma.payment.update({
+      where: { reference },
+      data: { expiresAt: new Date(Date.now() - 60_000) },
+    });
+
+    const second = await reserveTickets(other, event.id, type.id, 1);
+    expect(second.reference).not.toBe(reference);
+  });
+});
+
+describe("simulated payment", () => {
+  it("issues the tickets, records the reference and marks the payment paid", async () => {
+    const { attendee, event, type } = await onSale();
+    const { reference } = await reserveTickets(attendee, event.id, type.id, 2);
+
+    const result = await payReservation(attendee, reference);
+
+    expect(result.alreadyPaid).toBe(false);
+    expect(result.tickets).toHaveLength(2);
+
+    const payment = await paymentFor(reference);
+    expect(payment?.status).toBe("paid");
+    expect(payment?.cardLast4).toBe("4242");
+    expect(payment?.paidAt).toBeInstanceOf(Date);
+
+    const tickets = await prisma.ticket.findMany({
+      where: { paymentId: payment?.id },
+    });
+    expect(tickets).toHaveLength(2);
+    expect(tickets.every((ticket) => ticket.pricePaidCents === 12_000)).toBe(
+      true,
+    );
+    expect(tickets.every((ticket) => ticket.status === "valid")).toBe(true);
+  });
+
+  it("shows a receipt with the reference, total and tickets", async () => {
+    const { attendee, event, type } = await onSale();
+    const { reference } = await reserveTickets(attendee, event.id, type.id, 1);
+    await payReservation(attendee, reference);
+
+    const receipt = await findReceipt(attendee, reference);
+    expect(receipt?.reference).toBe(reference);
+    expect(receipt?.totalCents).toBe(12_000);
+    expect(receipt?.tickets).toHaveLength(1);
+    expect(receipt?.event.id).toBe(event.id);
+  });
+
+  it("keeps another attendee out of the checkout and the receipt", async () => {
+    const { attendee, event, type } = await onSale();
+    const other = await makeUser("attendee");
+    const { reference } = await reserveTickets(attendee, event.id, type.id, 1);
+
+    expect(await findCheckout(other, reference)).toBeNull();
+    expect(await findReceipt(other, reference)).toBeNull();
+    await expect(payReservation(other, reference)).rejects.toThrow(
+      /not found/,
+    );
+    expect(await prisma.ticket.count()).toBe(0);
+  });
+
+  it("is idempotent, so a double submit does not issue more tickets", async () => {
+    const { attendee, event, type } = await onSale();
+    const { reference } = await reserveTickets(attendee, event.id, type.id, 2);
+
+    const first = await payReservation(attendee, reference);
+    const second = await payReservation(attendee, reference);
+
+    expect(first.tickets).toHaveLength(2);
+    expect(second.alreadyPaid).toBe(true);
+    expect(second.tickets).toHaveLength(2);
+    expect(await prisma.ticket.count()).toBe(2);
+  });
+
+  it("refuses a hold whose fifteen minutes have passed", async () => {
+    const { attendee, event, type } = await onSale();
+    const { reference } = await reserveTickets(attendee, event.id, type.id, 1);
+
+    await prisma.payment.update({
+      where: { reference },
+      data: { expiresAt: new Date(Date.now() - 60_000) },
+    });
+
+    expect((await findCheckout(attendee, reference))?.status).toBe("expired");
+    await expect(payReservation(attendee, reference)).rejects.toThrow(
+      /expired/,
+    );
+    expect(await prisma.ticket.count()).toBe(0);
+    expect((await paymentFor(reference))?.status).toBe("expired");
+  });
+});
+
+describe("discount codes with payment", () => {
+  async function codeFor(
+    eventId: string,
+    input: { code?: string; maxUses?: number | null } = {},
+  ) {
+    return prisma.discountCode.create({
+      data: {
+        eventId,
+        code: input.code ?? "STUDENT20",
+        kind: "percent",
+        value: 20,
+        maxUses: input.maxUses ?? null,
+      },
+    });
+  }
+
+  it("claims a limited code only when the payment completes", async () => {
+    const { attendee, event, type } = await onSale(5, 12_000);
+    const code = await codeFor(event.id, { maxUses: 1 });
+
+    const { reference } = await reserveTickets(
+      attendee,
+      event.id,
+      type.id,
+      2,
+      "student20",
+    );
+    expect(
+      (await prisma.discountCode.findUnique({ where: { id: code.id } }))
+        ?.usedCount,
+    ).toBe(0);
+    expect((await paymentFor(reference))?.totalCents).toBe(19_200);
+
+    await payReservation(attendee, reference);
+
+    expect(
+      (await prisma.discountCode.findUnique({ where: { id: code.id } }))
+        ?.usedCount,
+    ).toBe(1);
+    const tickets = await prisma.ticket.findMany({ where: { eventId: event.id } });
+    expect(tickets.every((ticket) => ticket.pricePaidCents === 9_600)).toBe(
+      true,
+    );
+    expect(tickets.every((ticket) => ticket.discountCodeId === code.id)).toBe(
+      true,
+    );
+  });
+
+  it("does not spend a code on an abandoned reservation", async () => {
+    const { attendee, event, type } = await onSale();
+    const code = await codeFor(event.id, { code: "ONCE", maxUses: 1 });
+
+    await reserveTickets(attendee, event.id, type.id, 1, "ONCE");
+
+    expect(
+      (await prisma.discountCode.findUnique({ where: { id: code.id } }))
+        ?.usedCount,
+    ).toBe(0);
+  });
+
+  it("closes the checkout and releases the seats when the code was switched off", async () => {
+    const { attendee, event, type } = await onSale(1);
+    const other = await makeUser("attendee");
+    const code = await codeFor(event.id, { code: "OFFNOW", maxUses: 1 });
+    const { reference } = await reserveTickets(
+      attendee,
+      event.id,
+      type.id,
+      1,
+      "OFFNOW",
+    );
+
+    await prisma.discountCode.update({
+      where: { id: code.id },
+      data: { isActive: false },
+    });
+
+    await expect(payReservation(attendee, reference)).rejects.toThrow(
+      /switched off/,
+    );
+    expect((await paymentFor(reference))?.status).toBe("failed");
+    expect(await prisma.ticket.count()).toBe(0);
+
+    // The failed reservation no longer holds the only seat.
+    await expect(
+      reserveTickets(other, event.id, type.id, 1),
+    ).resolves.toHaveProperty("reference");
+  });
+});

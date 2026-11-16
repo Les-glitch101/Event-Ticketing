@@ -12,6 +12,9 @@ async function main() {
   // Cleared in dependency order so the script can be run more than once.
   await prisma.checkIn.deleteMany();
   await prisma.ticket.deleteMany();
+  // Payments restrict their ticket type, event and attendee, so they go before
+  // any of those rows can be removed.
+  await prisma.payment.deleteMany();
   await prisma.ticketType.deleteMany();
   await prisma.event.deleteMany();
   await prisma.user.deleteMany();

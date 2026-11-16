@@ -12,12 +12,14 @@ scan.
 ## Current state
 
 Week 4 of the build. Every core-scope story is in place: accounts and roles, the
-organiser's events and ticket types under the capacity rule, booking in one
-transaction, the ticket page with its QR image, save-as-PNG and print, attendee
-cancellation with the 48-hour cut-off, phone check-in with a camera scanner and
-a typed-code fallback, the per-event dashboard and the admin screens. What
-remains is delivery: the technical report, the manual test table, the demo video
-and the live presentation.
+organiser's events and ticket types under the capacity rule, booking with a
+simulated payment and a receipt, the ticket page with its QR image,
+save-as-PNG and print, attendee cancellation with the 48-hour cut-off, phone
+check-in with a camera scanner and a typed-code fallback, the per-event
+dashboard and the admin screens. Discount codes, emailed PDF tickets with a
+calendar invite and the simulated gateway are the stretch goals that are also
+in. What remains is delivery: the technical report, the manual test table, the
+demo video and the live presentation.
 
 ## Stack
 
@@ -186,10 +188,11 @@ with an optional use limit and an optional expiry in Johannesburg time, and it
 can be switched off without deleting it. The list shows active, off, expired
 and used-up states from those values.
 
-Checkout takes an optional code. It is checked against that event only, then
-applied inside the same transaction that takes the seats, so a refusal writes
-nothing. One booking counts as one use of the code, regardless of how many seats
-it buys, and the claim on a limited code is a guarded update so two bookings
+Checkout takes an optional code at reservation. It is checked against that event
+only, the price is quoted from it, and the use is claimed in the payment
+transaction rather than the reservation, so an abandoned checkout spends
+nothing. One paid booking counts as one use, regardless of how many seats it
+buys, and the claim on a limited code is a guarded update so two checkouts
 cannot spend the last use twice. Each ticket stores `pricePaidCents` and
 `discountCodeId` at the moment of sale: the type's price can change later, but a
 receipt cannot. The dashboard adds those snapshots rather than multiplying the
@@ -222,7 +225,7 @@ a URL typed by hand gets the same answer as a missing link.
 | Role | Sees | Cannot reach |
 | --- | --- | --- |
 | Visitor | The public event list and event pages, read only, with a sign-in prompt in place of the booking form | `/tickets`, `/organiser`, `/admin` |
-| Attendee | Their own tickets at `/tickets`, each ticket page, the booking form, cancellation. Only tickets they hold, because the attendee id is part of every query | `/organiser` and `/admin` are redirected home |
+| Attendee | Their own tickets at `/tickets`, each ticket page, the booking form, checkout, receipts and cancellation. Only payments and tickets they hold, because the attendee id is part of every query | `/organiser` and `/admin` are redirected home |
 | Organiser | `/organiser` with their own events, ticket types, publishing, cancellation, check-in and the dashboard for their own events. Another organiser's event is a 404 | Booking, `/tickets` and `/admin`; booking and ticket pages redirect home |
 | Admin | `/admin`: every account and role, deactivation, and every event whichever organiser owns it. `/organiser` lists all events under the label "All events" | Booking and `/tickets`; also changing their own role or deactivating themselves |
 
@@ -287,16 +290,23 @@ with its price and the seats left on that type. Seats are counted from the
 tickets actually issued rather than from the quantities on the types, so a type
 that has sold out says so while the rest of the event keeps selling.
 
-Booking is the part that matters. "Reserve a ticket" offers the types that
-still have seats and one to six of them, and the whole booking runs in a single
-transaction: the seats are counted and the tickets written together, so two
-people tapping at once with one seat left cannot both get through. A refusal
-("This ticket type just sold out.") rolls back and writes nothing.
+Booking runs in two steps. "Continue to payment" checks the seats and writes a
+`pending` payment, which holds them for fifteen minutes. The attendee lands on
+`/checkout/<reference>`, a simulated gateway with a fixed test card and one Pay
+button. Paying runs the second transaction: the seats are checked again with
+this reservation's own hold excluded, a limited discount code is claimed, the
+tickets are written and the payment becomes `paid`. A refusal releases the hold
+and writes no ticket.
+
+The hold is a timestamp, not a scheduled job: every availability query ignores a
+pending payment whose `expiresAt` has passed, so abandoning the checkout returns
+the seats by itself. The event page subtracts both sold tickets and live holds,
+which is why a seat disappears while someone is paying and comes back if they
+leave.
 
 Each ticket carries its own code: 128 bits of randomness in Crockford base32
-with dashes, which is the string the QR image holds. The code is shown on the
-event page straight after booking, and again on `/tickets/[code]`, which draws
-the QR image.
+with dashes, which is the string the QR image holds. After payment the code is on
+the receipt, and again on `/tickets/[code]`, which draws the QR image.
 
 `/tickets` is the attendee's own record: every ticket they hold, split into
 upcoming and past, with valid, used and cancelled shown by a badge, the code
@@ -331,9 +341,26 @@ signal at the door.
   so the browser's print dialog puts the ticket on paper — or saves it as a PDF
   itself, if that is the route you prefer.
 
+### Simulated payment and receipts
+
+`/checkout/<reference>` is the payment step. It collects no card details: it
+shows the fixed test card, records only `cardLast4 = 4242`, and states plainly
+that no money moves. The total comes from the quote stored at reservation, so a
+price change during checkout cannot alter it.
+
+`/receipts/<reference>` is the receipt. It shows the payment reference, when it
+was paid, the card ending, the line item, any discount, the total and links to
+the issued tickets. It is looked up by reference and attendee id together, so
+another person's reference is not found. The ticket page links back to its
+receipt, and the receipt is also reachable from that page later.
+
+A payment is `pending`, `paid`, `expired` or `failed`. An expired hold or a
+refused discount shows the reason on the checkout page rather than a receipt,
+and the seats stop counting immediately.
+
 ### Ticket email
 
-A completed booking emails the tickets. `lib/ticket-email.ts` builds one message
+A completed payment emails the tickets. `lib/ticket-email.ts` builds one message
 for the whole booking: a PDF per ticket and a single `.ics` calendar invite for
 the event. It goes through the same SendGrid adapter as the verification codes,
 now with attachments.
@@ -344,7 +371,7 @@ QR matrix drawn as rectangles, no image encoder and no PDF library. It prints
 the paid price, so a discounted ticket reads `R96.00 with STUDENT20 (was
 R120.00)`.
 
-- A mail failure never fails the booking. The event page says whether the email
+- A mail failure never fails the payment. The receipt says whether the email
   was sent, printed as a development preview, or could not be sent.
 - **Email ticket again** on a My tickets card resends that one ticket, scoped by
   attendee id inside the query, and the page reports the result.
@@ -533,11 +560,20 @@ the seats left refused with nothing written, selling the last seat and then a
 sold-out refusal, more than six refused, an event that is not on sale, a ticket
 type from another event, the event-level backstop when the event itself is full,
 and a cancelled ticket returning its seat.
+- **Payment and receipts**: a reservation writing a reference and quote but no
+ticket, a live hold blocking another reservation, an expired hold releasing the
+seats, paying once and paying twice, the receipt carrying the reference, total
+and tickets, another attendee refused the checkout and receipt, a hold that has
+run out refused, a limited code claimed only on payment, an abandoned checkout
+spending no code, and a code switched off mid-checkout releasing the seats.
 
 ## Database
 
-Five tables: `users`, `events`, `ticket_types`, `tickets` and `check_ins`.The entity relationship diagram and the reasoning behind each constraint are in
-the project plan (`docs/Mokone_20240514_Project7_ProjectPlan.docx`, section
+Seven tables cover the ticket flow: `users`, `events`, `ticket_types`,
+`discount_codes`, `payments`, `tickets` and `check_ins`. Two more,
+`email_verifications` and `password_resets`, hold the one-time codes. The entity
+relationship diagram and the reasoning behind each constraint are in the
+project plan (`docs/Mokone_20240514_Project7_ProjectPlan.docx`, section
 "Database design").
 
 Two things worth knowing before reading the schema:
@@ -554,6 +590,7 @@ Seeded values:
 | `users.isActive`   | `true` (signs in), `false` (deactivated, sessions refused)         |
 | `events.status`    | `draft`, `published`, `cancelled`                                  |
 | `tickets.status`   | `valid`, `cancelled`, `used`                                       |
+| `payments.status`  | `pending`, `paid`, `expired`, `failed`                             |
 | `check_ins.result` | `accepted`, `already_used`, `cancelled`, `unknown`, `wrong_event`, `outside_window` |
 
 ## Libraries

@@ -47,6 +47,7 @@ export function findMyTicket(user: SessionUser, code: string) {
       },
       ticketType: { select: { name: true, priceCents: true } },
       discountCode: { select: { code: true } },
+      payment: { select: { reference: true } },
     },
   });
 }

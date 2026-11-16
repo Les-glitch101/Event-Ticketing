@@ -162,6 +162,16 @@ export default async function TicketPage({ params }: PageProps) {
           <dt>Issued</dt>
           <dd>{formatWhen(ticket.issuedAt)}</dd>
         </div>
+        {ticket.payment ? (
+          <div>
+            <dt>Receipt</dt>
+            <dd>
+              <Link href={`/receipts/${ticket.payment.reference}`}>
+                {ticket.payment.reference}
+              </Link>
+            </dd>
+          </div>
+        ) : null}
       </dl>
     </main>
   );

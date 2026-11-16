@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { requireAttendee } from "@/lib/access";
-import { bookTickets } from "@/lib/booking";
+import { payReservation, reserveTickets } from "@/lib/booking";
 import { cancelMyTicket } from "@/lib/cancellation";
 import type { BookingState } from "@/lib/booking-types";
 import { RuleError } from "@/lib/events";
@@ -28,18 +28,16 @@ export async function bookTicketsAction(
     return { fieldErrors: fieldErrorsFrom(parsed.error.issues), fields: raw };
   }
 
-  let codes: string[];
-  let ticketIds: string[];
+  let reference: string;
   try {
-    const tickets = await bookTickets(
+    const reserved = await reserveTickets(
       user,
       eventId,
       parsed.data.ticketTypeId,
       parsed.data.quantity,
       parsed.data.discountCode || null,
     );
-    codes = tickets.map((ticket) => ticket.code);
-    ticketIds = tickets.map((ticket) => ticket.id);
+    reference = reserved.reference;
   } catch (error) {
     if (error instanceof RuleError) {
       return { error: error.message, fields: raw };
@@ -47,9 +45,45 @@ export async function bookTicketsAction(
     throw error;
   }
 
-  // The booking is already committed, so a mail failure must not turn a
-  // successful reservation into an error page. The event page reports which
-  // of the three outcomes happened.
+  // The reservation holds the seats, so the event page's seats-left count has
+  // already changed. The tickets themselves wait for the payment step.
+  revalidatePath("/");
+  revalidatePath(`/events/${eventId}`);
+  redirect(`/checkout/${encodeURIComponent(reference)}`);
+}
+
+// The simulated gateway. It is a button, not a card form: no card details are
+// collected, and only the fixed test card's last four digits are recorded.
+export async function payReservationAction(formData: FormData) {
+  const user = await requireAttendee();
+  const reference = String(formData.get("reference") ?? "");
+
+  let ticketIds: string[];
+  let alreadyPaid: boolean;
+  try {
+    const result = await payReservation(user, reference);
+    ticketIds = result.tickets.map((ticket) => ticket.id);
+    alreadyPaid = result.alreadyPaid;
+  } catch (error) {
+    if (error instanceof RuleError) {
+      redirect(
+        `/checkout/${encodeURIComponent(reference)}?problem=${encodeURIComponent(error.message)}`,
+      );
+    }
+    throw error;
+  }
+
+  revalidatePath("/");
+  revalidatePath(`/checkout/${reference}`);
+  revalidatePath(`/receipts/${reference}`);
+  revalidatePath("/tickets");
+
+  if (alreadyPaid) {
+    redirect(`/receipts/${encodeURIComponent(reference)}`);
+  }
+
+  // The payment is already committed, so a mail failure must not turn a
+  // successful purchase into an error page. The receipt reports the outcome.
   let email: "sent" | "preview" | "failed" = "failed";
   try {
     const result = await emailTicketsByIds(user.id, ticketIds);
@@ -61,11 +95,7 @@ export async function bookTicketsAction(
     );
   }
 
-  revalidatePath("/");
-  revalidatePath(`/events/${eventId}`);
-  redirect(
-    `/events/${eventId}?booked=${encodeURIComponent(codes.join(","))}&email=${email}`,
-  );
+  redirect(`/receipts/${encodeURIComponent(reference)}?email=${email}`);
 }
 
 // Resending is scoped by attendee inside the query, exactly like reading a

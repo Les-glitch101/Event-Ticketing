@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 
+import { payReservation, reserveTickets } from "@/lib/booking";
 import type { SessionUser } from "@/lib/session";
 
 // The same client the app uses, pointed at prisma/test.db by vitest.config.ts.
@@ -18,9 +19,31 @@ function nextId() {
 export async function resetDb() {
   await prisma.checkIn.deleteMany();
   await prisma.ticket.deleteMany();
+  await prisma.payment.deleteMany();
   await prisma.ticketType.deleteMany();
   await prisma.event.deleteMany();
   await prisma.user.deleteMany();
+}
+
+// Reserving and paying are two steps now, so every fixture that needs real
+// tickets goes through both. The reservations in a refusal test throw before a
+// payment row is written, which is what those tests assert.
+export async function bookAndPay(
+  attendee: SessionUser,
+  eventId: string,
+  ticketTypeId: string,
+  quantity: number,
+  discountCode: string | null = null,
+) {
+  const { reference } = await reserveTickets(
+    attendee,
+    eventId,
+    ticketTypeId,
+    quantity,
+    discountCode,
+  );
+  const paid = await payReservation(attendee, reference);
+  return paid.tickets;
 }
 
 export async function makeUser(role: string): Promise<SessionUser> {

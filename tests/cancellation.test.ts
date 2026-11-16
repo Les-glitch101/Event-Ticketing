@@ -1,9 +1,16 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { bookTickets } from "@/lib/booking";
 import { cancelMyTicket } from "@/lib/cancellation";
 
-import { makeEvent, makeTicket, makeType, makeUser, prisma, resetDb } from "./helpers";
+import {
+  bookAndPay,
+  makeEvent,
+  makeTicket,
+  makeType,
+  makeUser,
+  prisma,
+  resetDb,
+} from "./helpers";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -49,7 +56,7 @@ describe("cancellation (US-11, BR-05, BR-06)", () => {
 
     // One seat, one ticket: this only works because the cancelled ticket no
     // longer counts against the seat.
-    const tickets = await bookTickets(someoneElse, event.id, type.id, 1);
+    const tickets = await bookAndPay(someoneElse, event.id, type.id, 1);
     expect(tickets).toHaveLength(1);
     expect(await prisma.ticket.count({ where: { eventId: event.id } })).toBe(2);
   });

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { bookTickets } from "@/lib/booking";
+import { reserveTickets } from "@/lib/booking";
 import { scanTicket } from "@/lib/checkin";
 import { eventDashboard } from "@/lib/dashboard";
 import { createEvent, listMyEvents } from "@/lib/events";
@@ -79,7 +79,7 @@ describe("reserving is an attendee action", () => {
     const event = await makeEvent(seller, { status: "published" });
     const type = await makeType(event.id, { quantity: 5 });
 
-    await expect(bookTickets(buyer, event.id, type.id, 1)).rejects.toThrow(
+    await expect(reserveTickets(buyer, event.id, type.id, 1)).rejects.toThrow(
       /Only attendees/,
     );
     expect(await prisma.ticket.count()).toBe(0);
@@ -91,7 +91,7 @@ describe("reserving is an attendee action", () => {
     const event = await makeEvent(organiser, { status: "published" });
     const type = await makeType(event.id, { quantity: 5 });
 
-    await expect(bookTickets(admin, event.id, type.id, 1)).rejects.toThrow(
+    await expect(reserveTickets(admin, event.id, type.id, 1)).rejects.toThrow(
       /Only attendees/,
     );
     expect(await prisma.ticket.count()).toBe(0);

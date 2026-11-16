@@ -126,8 +126,12 @@ export function BookTicketForm({ action, eventId, types, max }: Props) {
 
       <div>
         <button className="btn" type="submit" disabled={pending}>
-          {pending ? "Reserving..." : "Reserve ticket"}
+          {pending ? "Reserving seats..." : "Continue to payment"}
         </button>
+        <p className="hint">
+          The next step is a simulated card payment. No money moves, and the
+          seats are held for 15 minutes while you pay.
+        </p>
       </div>
     </form>
   );

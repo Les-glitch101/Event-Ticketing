@@ -13,9 +13,9 @@ datasource db {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  name         String
-  email        String   @unique
+  id              String    @id @default(cuid())
+  name            String
+  email           String    @unique
   phone           String?
   emailVerifiedAt DateTime?
   passwordHash    String
@@ -23,12 +23,13 @@ model User {
   isActive        Boolean   @default(true)
   createdAt       DateTime  @default(now())
 
-  organisedEvents Event[]   @relation("EventOrganiser")
-  tickets         Ticket[]  @relation("TicketAttendee")
-  scannedTickets  Ticket[]  @relation("TicketCheckedInBy")
-  checkIns        CheckIn[]
+  organisedEvents   Event[]            @relation("EventOrganiser")
+  tickets           Ticket[]           @relation("TicketAttendee")
+  scannedTickets    Ticket[]           @relation("TicketCheckedInBy")
+  checkIns          CheckIn[]
   emailVerification EmailVerification?
   passwordReset     PasswordReset?
+  payments          Payment[]          @relation("PaymentAttendee")
 
   @@map("users")
 }
@@ -43,8 +44,8 @@ model EmailVerification {
   // so the code can be shown on the page. Never written in production.
   previewCode String?
   attempts    Int      @default(0)
-  expiresAt DateTime
-  createdAt DateTime @default(now())
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -59,8 +60,8 @@ model PasswordReset {
   codeHash    String
   previewCode String?
   attempts    Int      @default(0)
-  expiresAt DateTime
-  createdAt DateTime @default(now())
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -83,6 +84,7 @@ model Event {
   ticketTypes   TicketType[]
   tickets       Ticket[]
   discountCodes DiscountCode[]
+  payments      Payment[]
 
   @@index([organiserId])
   @@index([status, startsAt])
@@ -96,11 +98,46 @@ model TicketType {
   priceCents Int
   quantity   Int
 
-  event   Event    @relation(fields: [eventId], references: [id], onDelete: Restrict)
-  tickets Ticket[]
+  event    Event     @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  tickets  Ticket[]
+  payments Payment[]
 
   @@unique([eventId, name])
   @@map("ticket_types")
+}
+
+// A reservation before it is paid. The reference is what the attendee sees on
+// the checkout and the receipt. Seats are held while status is "pending" and
+// expiresAt is still in the future, so an abandoned checkout releases them
+// without a cleanup job. Tickets are only created when the payment is marked
+// paid, which is why a payment row exists before any ticket does.
+model Payment {
+  id             String    @id @default(cuid())
+  reference      String    @unique
+  attendeeId     String
+  eventId        String
+  ticketTypeId   String
+  discountCodeId String?
+  quantity       Int
+  // Snapshot at reservation, so a later price change cannot alter the quote.
+  unitPriceCents Int
+  totalCents     Int
+  // pending | paid | expired | failed
+  status         String    @default("pending")
+  cardLast4      String?
+  createdAt      DateTime  @default(now())
+  expiresAt      DateTime
+  paidAt         DateTime?
+
+  attendee     User          @relation("PaymentAttendee", fields: [attendeeId], references: [id], onDelete: Restrict)
+  event        Event         @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  ticketType   TicketType    @relation(fields: [ticketTypeId], references: [id], onDelete: Restrict)
+  discountCode DiscountCode? @relation(fields: [discountCodeId], references: [id], onDelete: SetNull)
+  tickets      Ticket[]
+
+  @@index([attendeeId, status])
+  @@index([eventId, status, expiresAt])
+  @@map("payments")
 }
 
 // One code per event. Codes are stored uppercase so "student20" and
@@ -118,8 +155,9 @@ model DiscountCode {
   expiresAt DateTime?
   createdAt DateTime  @default(now())
 
-  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  tickets Ticket[]
+  event    Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  tickets  Ticket[]
+  payments Payment[]
 
   @@unique([eventId, code])
   @@index([eventId])
@@ -127,30 +165,33 @@ model DiscountCode {
 }
 
 model Ticket {
-  id            String    @id @default(cuid())
-  eventId       String
-  ticketTypeId  String
-  attendeeId    String
-  code          String    @unique
+  id             String    @id @default(cuid())
+  eventId        String
+  ticketTypeId   String
+  attendeeId     String
+  code           String    @unique
   // Snapshot of what this seat actually cost, after any discount. The type's
   // price can change later; a receipt must not.
   pricePaidCents Int
   discountCodeId String?
-  status        String    @default("valid")
-  issuedAt      DateTime  @default(now())
-  checkedInAt   DateTime?
-  checkedInById String?
+  paymentId      String?
+  status         String    @default("valid")
+  issuedAt       DateTime  @default(now())
+  checkedInAt    DateTime?
+  checkedInById  String?
 
-  event       Event     @relation(fields: [eventId], references: [id], onDelete: Restrict)
-  ticketType  TicketType @relation(fields: [ticketTypeId], references: [id], onDelete: Restrict)
+  event        Event         @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  ticketType   TicketType    @relation(fields: [ticketTypeId], references: [id], onDelete: Restrict)
   discountCode DiscountCode? @relation(fields: [discountCodeId], references: [id], onDelete: SetNull)
-  attendee    User      @relation("TicketAttendee", fields: [attendeeId], references: [id], onDelete: Restrict)
-  checkedInBy User?     @relation("TicketCheckedInBy", fields: [checkedInById], references: [id], onDelete: Restrict)
-  checkIns    CheckIn[]
+  payment      Payment?      @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  attendee     User          @relation("TicketAttendee", fields: [attendeeId], references: [id], onDelete: Restrict)
+  checkedInBy  User?         @relation("TicketCheckedInBy", fields: [checkedInById], references: [id], onDelete: Restrict)
+  checkIns     CheckIn[]
 
   @@index([eventId, status])
   @@index([attendeeId])
   @@index([discountCodeId])
+  @@index([paymentId])
   @@map("tickets")
 }
 
