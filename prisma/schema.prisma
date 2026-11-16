@@ -79,9 +79,10 @@ model Event {
   status      String   @default("draft")
   createdAt   DateTime @default(now())
 
-  organiser   User         @relation("EventOrganiser", fields: [organiserId], references: [id], onDelete: Restrict)
-  ticketTypes TicketType[]
-  tickets     Ticket[]
+  organiser     User           @relation("EventOrganiser", fields: [organiserId], references: [id], onDelete: Restrict)
+  ticketTypes   TicketType[]
+  tickets       Ticket[]
+  discountCodes DiscountCode[]
 
   @@index([organiserId])
   @@index([status, startsAt])
@@ -100,6 +101,28 @@ model TicketType {
 
   @@unique([eventId, name])
   @@map("ticket_types")
+}
+
+// One code per event. Codes are stored uppercase so "student20" and
+// "STUDENT20" cannot both exist on the same event.
+model DiscountCode {
+  id        String    @id @default(cuid())
+  eventId   String
+  code      String
+  // "percent" means value is 1-100; "amount" means value is cents.
+  kind      String
+  value     Int
+  maxUses   Int?
+  usedCount Int       @default(0)
+  isActive  Boolean   @default(true)
+  expiresAt DateTime?
+  createdAt DateTime  @default(now())
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, code])
+  @@index([eventId])
+  @@map("discount_codes")
 }
 
 model Ticket {

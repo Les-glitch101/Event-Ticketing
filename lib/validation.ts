@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { parseSastDateTime } from "@/lib/datetime";
+
 // Deliberately simple. The server checks the shape of the address; only a real
 // delivery test proves an address exists, and this project never emails anyone.
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -130,6 +132,65 @@ export const ticketTypeSchema = z.object({
     .min(1, "Set aside at least one seat.")
     .max(1000, "The brief caps an event at 1000 seats."),
 });
+
+// Discount codes are compared in uppercase, so the same code typed in lower
+// case lands on the same row instead of creating a second one. The percent and
+// amount rules differ, which is why the value is checked after the kind is
+// known rather than by one pattern.
+export const discountCodeSchema = z
+  .object({
+    code: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .min(3, "Use at least 3 characters.")
+      .max(24, "Keep the code under 24 characters.")
+      .regex(/^[A-Z0-9-]+$/, "Use letters, numbers and dashes only."),
+    kind: z.enum(["percent", "amount"]),
+    value: z.string().trim().min(1, "Enter the discount."),
+    maxUses: z.string().trim().default(""),
+    expiresAt: z.string().trim().default(""),
+  })
+  .superRefine((data, ctx) => {
+    if (data.kind === "percent") {
+      const percent = Number(data.value);
+      if (!Number.isInteger(percent) || percent < 1 || percent > 100) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["value"],
+          message: "Enter a whole percentage from 1 to 100.",
+        });
+      }
+    } else {
+      const amount = data.value.replace(",", ".");
+      if (!/^\d{1,5}(\.\d{1,2})?$/.test(amount) || Number(amount) <= 0) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["value"],
+          message: "Enter an amount in rand, like 20 or 20.50.",
+        });
+      }
+    }
+
+    if (data.maxUses) {
+      const uses = Number(data.maxUses);
+      if (!Number.isInteger(uses) || uses < 1 || uses > 100_000) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["maxUses"],
+          message: "Use a whole number of uses, or leave it blank.",
+        });
+      }
+    }
+
+    if (data.expiresAt && !parseSastDateTime(data.expiresAt)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["expiresAt"],
+        message: "Enter a date and time, or leave it blank.",
+      });
+    }
+  });
 
 // US-09. The upper limit is six here as well as in lib/booking.ts, so a typo in
 // the form gets a field message before the transaction is opened at all.

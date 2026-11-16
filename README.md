@@ -182,6 +182,35 @@ To get the three values:
    restart the dev server. Register again or press **Send a new code**; the
    terminal no longer prints a preview once the keys are loaded.
 
+### Email
+
+`lib/email.ts` sends through SendGrid, Twilio's email product, with a plain
+`fetch`. It is a separate account and API key from SMS. Add these to
+`.env.local`:
+
+| Variable          | What it is                                       |
+| ----------------- | ------------------------------------------------ |
+| `SENDGRID_API_KEY`| API key with the Mail Send permission            |
+| `EMAIL_FROM`      | A sender address verified in SendGrid            |
+| `EMAIL_FROM_NAME` | Optional display name, for example Event Ticketing |
+
+Verify a single sender address (or authenticate a domain with SPF and DKIM) in
+SendGrid before sending; the free tier covers 100 emails a day. With no key in
+development a message prints as `[email preview] ...` in the terminal instead of
+being sent, and production refuses rather than pretending. The sender is wired
+but nothing uses it yet; ticket emails and PDFs come next.
+
+### Discount codes
+
+Each event can carry discount codes at
+`/organiser/events/<id>/discounts`, linked from the event's manage page. Codes
+are stored uppercase and are unique per event, so `student20` and `STUDENT20`
+are the same code. A code is either a percentage from 1 to 100 or a rand amount,
+with an optional use limit and an optional expiry in Johannesburg time, and it
+can be switched off without deleting it. The list shows active, off, expired
+and used-up states from those values. The booking form does not apply codes yet;
+that is the next step.
+
 ### Your profile
 
 `/profile`, linked from the header once signed in, shows the account and the

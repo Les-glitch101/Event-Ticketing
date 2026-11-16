@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { passwordSchema, registerSchema } from "@/lib/validation";
+import {
+  discountCodeSchema,
+  passwordSchema,
+  registerSchema,
+} from "@/lib/validation";
 
 const base = {
   name: "Thandi Mokoena",
@@ -11,6 +15,57 @@ const base = {
 function parse(phone: string) {
   return registerSchema.safeParse({ ...base, phone });
 }
+
+describe("discountCodeSchema", () => {
+  const base = {
+    code: "student20",
+    kind: "percent" as const,
+    value: "20",
+    maxUses: "",
+    expiresAt: "",
+  };
+
+  it("uppercases the code so the same code cannot exist twice", () => {
+    const result = discountCodeSchema.safeParse(base);
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.code).toBe("STUDENT20");
+    }
+  });
+
+  it("accepts a whole percentage between 1 and 100", () => {
+    expect(discountCodeSchema.safeParse(base).success).toBe(true);
+    expect(
+      discountCodeSchema.safeParse({ ...base, value: "100" }).success,
+    ).toBe(true);
+  });
+
+  it("rejects a percentage outside 1 to 100", () => {
+    expect(discountCodeSchema.safeParse({ ...base, value: "0" }).success).toBe(
+      false,
+    );
+    expect(
+      discountCodeSchema.safeParse({ ...base, value: "101" }).success,
+    ).toBe(false);
+  });
+
+  it("accepts a rand amount for an amount code", () => {
+    const result = discountCodeSchema.safeParse({
+      ...base,
+      kind: "amount",
+      value: "20.50",
+    });
+
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects characters that would be awkward to type", () => {
+    expect(
+      discountCodeSchema.safeParse({ ...base, code: "STUDENT 20!" }).success,
+    ).toBe(false);
+  });
+});
 
 describe("passwordSchema", () => {
   it("accepts a password with a letter and a number", () => {
