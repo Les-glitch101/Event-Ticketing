@@ -53,6 +53,19 @@ describe("ticket PDF for email", () => {
     expect(body).toContain("STUDENT20");
   });
 
+  it("centres every line and keeps the price line in plain ASCII", () => {
+    const body = pdfText(buildTicketPdf(ticket, "Thandi Mokoena"));
+
+    expect(body).not.toContain("?");
+    expect(body).toContain("Standard - ");
+
+    const placed = [...body.matchAll(/BT \/F[12] [\d.]+ Tf ([\d.]+) [\d.]+ Td/g)];
+    expect(placed.length).toBeGreaterThan(5);
+    for (const match of placed) {
+      expect(Number(match[1])).toBeGreaterThan(100);
+    }
+  });
+
   it("draws the QR as filled rectangles", () => {
     const body = pdfText(buildTicketPdf(ticket, "Thandi Mokoena"));
 

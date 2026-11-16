@@ -17,6 +17,45 @@ const QR_TOP = 300;
 
 const encoder = new TextEncoder();
 
+// Glyph widths from the Helvetica AFM, in 1/1000 em. Without them a line can
+// be wrapped but not centred, so a small table earns its keep.
+const HELVETICA_WIDTHS: Record<string, number> = {
+  " ": 278, "!": 278, '"': 355, "#": 556, "$": 556, "%": 889, "&": 667,
+  "'": 191, "(": 333, ")": 333, "*": 389, "+": 584, ",": 278, "-": 333,
+  ".": 278, "/": 278, ":": 278, ";": 278, "<": 584, "=": 584, ">": 584,
+  "?": 556, "@": 1015, "A": 667, "B": 667, "C": 722, "D": 722, "E": 667,
+  "F": 611, "G": 778, "H": 722, "I": 278, "J": 500, "K": 667, "L": 556,
+  "M": 833, "N": 722, "O": 778, "P": 667, "Q": 778, "R": 722, "S": 667,
+  "T": 611, "U": 722, "V": 667, "W": 944, "X": 667, "Y": 667, "Z": 611,
+  "[": 278, "\\": 278, "]": 278, "^": 469, "_": 556, "`": 333, "a": 556,
+  "b": 556, "c": 500, "d": 556, "e": 556, "f": 278, "g": 556, "h": 556,
+  "i": 222, "j": 222, "k": 500, "l": 222, "m": 833, "n": 556, "o": 556,
+  "p": 556, "q": 556, "r": 333, "s": 500, "t": 278, "u": 556, "v": 500,
+  "w": 722, "x": 500, "y": 500, "z": 500, "{": 334, "|": 260, "}": 334,
+  "~": 584,
+};
+
+const HELVETICA_BOLD_WIDTHS: Record<string, number> = {
+  " ": 278, "!": 333, '"': 474, "#": 556, "$": 556, "%": 889, "&": 722,
+  "'": 238, "(": 333, ")": 333, "*": 389, "+": 584, ",": 278, "-": 333,
+  ".": 278, "/": 278, ":": 333, ";": 333, "<": 584, "=": 584, ">": 584,
+  "?": 611, "@": 975, "A": 722, "B": 722, "C": 722, "D": 722, "E": 667,
+  "F": 611, "G": 778, "H": 722, "I": 278, "J": 556, "K": 722, "L": 611,
+  "M": 833, "N": 722, "O": 778, "P": 667, "Q": 778, "R": 722, "S": 667,
+  "T": 611, "U": 722, "V": 667, "W": 944, "X": 667, "Y": 667, "Z": 611,
+  "[": 333, "\\": 278, "]": 333, "^": 584, "_": 556, "`": 333, "a": 556,
+  "b": 611, "c": 556, "d": 611, "e": 556, "f": 333, "g": 611, "h": 611,
+  "i": 278, "j": 278, "k": 556, "l": 278, "m": 889, "n": 611, "o": 611,
+  "p": 611, "q": 611, "r": 389, "s": 556, "t": 333, "u": 611, "v": 556,
+  "w": 778, "x": 556, "y": 556, "z": 500, "{": 389, "|": 280, "}": 389,
+  "~": 584,
+};
+
+for (let digit = 0; digit <= 9; digit += 1) {
+  HELVETICA_WIDTHS[String(digit)] = 556;
+  HELVETICA_BOLD_WIDTHS[String(digit)] = 556;
+}
+
 export type EmailTicket = {
   code: string;
   pricePaidCents: number;
@@ -50,18 +89,19 @@ function escapePdf(text: string) {
     .replace(/[^\x20-\x7e]/g, "?");
 }
 
-// No font metrics are available without a PDF library, so wrapping uses a
-// conservative average glyph width. A slightly early break is harmless.
-function wrapText(text: string, size: number, width = CONTENT_WIDTH) {
-  const perChar = size * 0.52;
-  const maxChars = Math.max(8, Math.floor(width / perChar));
+function wrapText(
+  text: string,
+  size: number,
+  bold: boolean,
+  width = CONTENT_WIDTH,
+) {
   const words = text.split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   let line = "";
 
   for (const word of words) {
     const candidate = line ? `${line} ${word}` : word;
-    if (candidate.length <= maxChars || !line) {
+    if (textWidth(candidate, size, bold) <= width || !line) {
       line = candidate;
     } else {
       lines.push(line);
@@ -74,8 +114,19 @@ function wrapText(text: string, size: number, width = CONTENT_WIDTH) {
   return lines;
 }
 
-function pdfText(font: "F1" | "F2", size: number, x: number, y: number, text: string) {
-  return `BT /${font} ${size} Tf ${x} ${y} Td (${escapePdf(text)}) Tj ET\n`;
+function textWidth(text: string, size: number, bold: boolean) {
+  const widths = bold ? HELVETICA_BOLD_WIDTHS : HELVETICA_WIDTHS;
+  let total = 0;
+  for (const char of text) {
+    total += widths[char] ?? 556;
+  }
+  return (total * size) / 1000;
+}
+
+function pdfText(font: "F1" | "F2", size: number, y: number, text: string) {
+  const width = textWidth(text, size, font === "F2");
+  const x = (PAGE_WIDTH - width) / 2;
+  return `BT /${font} ${size} Tf ${x.toFixed(2)} ${y} Td (${escapePdf(text)}) Tj ET\n`;
 }
 
 function money(ticket: EmailTicket) {
@@ -97,19 +148,19 @@ export function buildTicketPdf(ticket: EmailTicket, attendeeName: string): Uint8
   content += "q 1 1 1 rg 0 0 595.28 841.89 re f Q\n";
   content += "0.85 0.85 0.85 RG 0.8 w 34 34 527.28 773.89 re S\n";
 
-  content += pdfText("F1", 10, MARGIN, 790, "EVENT TICKETING");
+  content += pdfText("F1", 10, 790, "EVENT TICKETING");
 
   let y = 752;
-  for (const line of wrapText(ticket.event.title, 24)) {
-    content += pdfText("F2", 24, MARGIN, y, line);
+  for (const line of wrapText(ticket.event.title, 24, true)) {
+    content += pdfText("F2", 24, y, line);
     y -= 30;
   }
 
   y -= 4;
-  content += pdfText("F1", 14, MARGIN, y, formatWhen(ticket.event.startsAt));
+  content += pdfText("F1", 14, y, formatWhen(ticket.event.startsAt));
   y -= 24;
-  for (const line of wrapText(ticket.event.venue, 12)) {
-    content += pdfText("F1", 12, MARGIN, y, line);
+  for (const line of wrapText(ticket.event.venue, 12, false)) {
+    content += pdfText("F1", 12, y, line);
     y -= 16;
   }
 
@@ -117,12 +168,11 @@ export function buildTicketPdf(ticket: EmailTicket, attendeeName: string): Uint8
   content += pdfText(
     "F1",
     13,
-    MARGIN,
     y,
-    `${ticket.ticketType.name} · ${money(ticket)}`,
+    `${ticket.ticketType.name} - ${money(ticket)}`,
   );
   y -= 20;
-  content += pdfText("F1", 12, MARGIN, y, attendeeName);
+  content += pdfText("F1", 12, y, attendeeName);
 
   // White square under the code keeps a stray page tint from muddying it.
   content += `q 1 1 1 rg ${qrX - 6} ${qrY - 6} ${QR_SIZE + 12} ${QR_SIZE + 12} re f Q\n`;
@@ -139,11 +189,10 @@ export function buildTicketPdf(ticket: EmailTicket, attendeeName: string): Uint8
   }
   content += "f\n";
 
-  content += pdfText("F2", 16, qrX, qrY - 30, ticket.code);
+  content += pdfText("F2", 16, qrY - 30, ticket.code);
   content += pdfText(
     "F1",
     9,
-    qrX,
     qrY - 46,
     "One scan only. Do not share this PDF.",
   );
