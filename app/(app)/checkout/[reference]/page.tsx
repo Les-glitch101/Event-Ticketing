@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
+import { PayButton } from "@/components/pay-button";
 import { requireAttendee } from "@/lib/access";
 import { payReservationAction } from "@/lib/actions/tickets";
 import {
@@ -193,9 +194,7 @@ export default async function CheckoutPage({ params, searchParams }: PageProps) 
                   name="reference"
                   value={payment.reference}
                 />
-                <button className="btn" type="submit">
-                  Pay {formatRand(payment.totalCents)} (simulated)
-                </button>
+                <PayButton amountCents={payment.totalCents} />
               </form>
               <Link className="btn btn-quiet" href={`/events/${payment.event.id}`}>
                 Leave checkout
