@@ -13,6 +13,7 @@ export const dynamic = "force-dynamic";
 
 type PageProps = {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ released?: string }>;
 };
 
 // The event name belongs in the tab title, so a link shared in a group chat
@@ -32,8 +33,9 @@ export async function generateMetadata({
   };
 }
 
-export default async function EventPage({ params }: PageProps) {
+export default async function EventPage({ params, searchParams }: PageProps) {
   const { id } = await params;
+  const { released } = await searchParams;
 
   // US-07: the same gate the public list uses. A draft, a cancelled event or
   // one that has already started is not found, so a copied link shows nothing.
@@ -73,6 +75,12 @@ export default async function EventPage({ params }: PageProps) {
       <p className="crumb">
         <Link href="/">&larr; All events</Link>
       </p>
+
+      {released === "1" ? (
+        <p className="notice">
+          Seats released. They can be booked again now.
+        </p>
+      ) : null}
 
       <div className="panel-head">
         <div>

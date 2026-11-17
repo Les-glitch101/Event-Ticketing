@@ -122,7 +122,7 @@ model Payment {
   // Snapshot at reservation, so a later price change cannot alter the quote.
   unitPriceCents Int
   totalCents     Int
-  // pending | paid | expired | failed
+  // pending | paid | expired | failed | released
   status         String    @default("pending")
   cardLast4      String?
   createdAt      DateTime  @default(now())

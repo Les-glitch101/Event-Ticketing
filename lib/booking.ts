@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 
 import { RuleError } from "@/lib/events";
 import { prisma } from "@/lib/prisma";
+import { takeRateLimit } from "@/lib/rate-limit";
 import type { SessionUser } from "@/lib/session";
 import { generateTicketCode } from "@/lib/ticket-code";
 
@@ -14,6 +15,35 @@ export const MAX_TICKETS_PER_BOOKING = 6;
 // query ignores a pending payment whose expiresAt has passed, so an abandoned
 // checkout releases its seats by itself.
 export const PAYMENT_HOLD_MINUTES = 15;
+
+// One account can leave two checkouts open at a time. Without this, a script
+// could create reservation after reservation and keep an event's seats out of
+// circulation until each fifteen-minute hold ran out.
+export const MAX_ACTIVE_HOLDS = 2;
+
+// Attempts are limited as well as successful holds, so repeatedly posting an
+// invalid reservation cannot be used to probe the event or ticket-type rules.
+export const RESERVATION_RATE_LIMIT = 6;
+export const RESERVATION_RATE_WINDOW_MINUTES = 10;
+export const PAYMENT_RATE_LIMIT = 10;
+export const PAYMENT_RATE_WINDOW_MINUTES = 10;
+
+function enforceRateLimit(
+  key: string,
+  limit: number,
+  windowMinutes: number,
+  action: "reservation" | "payment",
+) {
+  const result = takeRateLimit(key, limit, windowMinutes * 60 * 1000);
+  if (result.allowed) {
+    return;
+  }
+
+  const minutes = Math.max(1, Math.ceil(result.retryAfterSeconds / 60));
+  throw new RuleError(
+    `Too many ${action} attempts. Try again in about ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`,
+  );
+}
 
 const TAKEN_STATUSES = { in: ["valid", "used"] };
 
@@ -165,9 +195,29 @@ export async function reserveTickets(
     );
   }
 
+  enforceRateLimit(
+    `reservation:${user.id}`,
+    RESERVATION_RATE_LIMIT,
+    RESERVATION_RATE_WINDOW_MINUTES,
+    "reservation",
+  );
+
   const now = new Date();
 
   return prisma.$transaction(async (tx) => {
+    const activeHolds = await tx.payment.count({
+      where: {
+        attendeeId: user.id,
+        status: "pending",
+        expiresAt: { gt: now },
+      },
+    });
+    if (activeHolds >= MAX_ACTIVE_HOLDS) {
+      throw new RuleError(
+        `You already have ${MAX_ACTIVE_HOLDS} unpaid reservations. Pay for one or release its seats before starting another.`,
+      );
+    }
+
     const event = await tx.event.findFirst({
       where: { id: eventId, status: "published", startsAt: { gt: now } },
       select: { id: true, capacity: true },
@@ -427,6 +477,13 @@ export async function payReservation(user: SessionUser, reference: string) {
     throw new RuleError("Only attendees can pay for tickets.");
   }
 
+  enforceRateLimit(
+    `payment:${user.id}`,
+    PAYMENT_RATE_LIMIT,
+    PAYMENT_RATE_WINDOW_MINUTES,
+    "payment",
+  );
+
   // A second simultaneous post must never write a second set of tickets. The
   // conditional claim inside payOnce decides the single winner; the loser
   // reads the same paid row and returns its tickets. A SQLite write conflict
@@ -474,6 +531,58 @@ export async function payReservation(user: SessionUser, reference: string) {
   }
 
   throw new RuleError("The payment could not be completed. Try again.");
+}
+
+// An attendee can give a hold back without waiting for its timer. The update is
+// conditional on the row still being pending, so clicking twice or racing a Pay
+// post cannot turn a paid reservation into a released one.
+export async function releaseReservation(
+  user: SessionUser,
+  reference: string,
+): Promise<{ reference: string; eventId: string; released: boolean }> {
+  if (user.role !== "attendee") {
+    throw new RuleError("Only attendees can release a reservation.");
+  }
+
+  const payment = await prisma.payment.findFirst({
+    where: { reference, attendeeId: user.id },
+    select: { id: true, eventId: true, status: true },
+  });
+  if (!payment) {
+    throw new RuleError("That reservation was not found.");
+  }
+  if (payment.status === "paid") {
+    throw new RuleError(
+      "This booking is already paid. Cancel the tickets from My tickets instead.",
+    );
+  }
+  if (payment.status !== "pending") {
+    return { reference, eventId: payment.eventId, released: false };
+  }
+
+  const changed = await prisma.payment.updateMany({
+    where: { id: payment.id, status: "pending" },
+    data: { status: "released" },
+  });
+  if (changed.count === 0) {
+    // A Pay post may have won the race after the read above. Never tell the
+    // attendee their seats were released when the booking is actually paid.
+    const current = await prisma.payment.findUnique({
+      where: { id: payment.id },
+      select: { status: true },
+    });
+    if (current?.status === "paid") {
+      throw new RuleError(
+        "This booking is already paid. Cancel the tickets from My tickets instead.",
+      );
+    }
+  }
+
+  return {
+    reference,
+    eventId: payment.eventId,
+    released: changed.count > 0,
+  };
 }
 
 export async function findCheckout(user: SessionUser, reference: string) {

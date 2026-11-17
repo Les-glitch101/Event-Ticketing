@@ -4,7 +4,10 @@ import { notFound, redirect } from "next/navigation";
 
 import { PayButton } from "@/components/pay-button";
 import { requireAttendee } from "@/lib/access";
-import { payReservationAction } from "@/lib/actions/tickets";
+import {
+  payReservationAction,
+  releaseReservationAction,
+} from "@/lib/actions/tickets";
 import {
   findCheckout,
   PAYMENT_HOLD_MINUTES,
@@ -27,6 +30,7 @@ const STATUS_LABEL: Record<string, string> = {
   paid: "Paid",
   expired: "Hold expired",
   failed: "Payment failed",
+  released: "Seats released",
 };
 
 const STATUS_CLASS: Record<string, string> = {
@@ -34,6 +38,7 @@ const STATUS_CLASS: Record<string, string> = {
   paid: "badge badge-open",
   expired: "badge badge-cancelled",
   failed: "badge badge-cancelled",
+  released: "badge badge-draft",
 };
 
 export default async function CheckoutPage({ params, searchParams }: PageProps) {
@@ -91,6 +96,13 @@ export default async function CheckoutPage({ params, searchParams }: PageProps) 
         <p className="form-error" role="alert">
           This payment did not go through and the seats were released. Nothing
           was charged.
+        </p>
+      ) : null}
+
+      {payment.status === "released" ? (
+        <p className="notice">
+          You released these seats. Nothing was charged, and they are available
+          to book again.
         </p>
       ) : null}
 
@@ -196,10 +208,24 @@ export default async function CheckoutPage({ params, searchParams }: PageProps) 
                 />
                 <PayButton amountCents={payment.totalCents} />
               </form>
+              <form action={releaseReservationAction}>
+                <input
+                  type="hidden"
+                  name="reference"
+                  value={payment.reference}
+                />
+                <button className="btn btn-quiet" type="submit">
+                  Release seats now
+                </button>
+              </form>
               <Link className="btn btn-quiet" href={`/events/${payment.event.id}`}>
                 Leave checkout
               </Link>
             </div>
+            <p className="hint">
+              Releasing the hold makes the seats available to others
+              immediately. Nothing is charged.
+            </p>
           </>
         ) : (
           <div className="actions">

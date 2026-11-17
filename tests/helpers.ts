@@ -1,6 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 
 import { payReservation, reserveTickets } from "@/lib/booking";
+import { resetRateLimits } from "@/lib/rate-limit";
 import type { SessionUser } from "@/lib/session";
 
 // The same client the app uses, pointed at prisma/test.db by vitest.config.ts.
@@ -17,6 +18,7 @@ function nextId() {
 // Cleared in dependency order. Foreign keys restrict deletion, which is the
 // point of the design, so the order matters here too.
 export async function resetDb() {
+  resetRateLimits();
   await prisma.checkIn.deleteMany();
   await prisma.refund.deleteMany();
   await prisma.ticket.deleteMany();

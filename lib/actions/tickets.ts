@@ -4,7 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { requireAttendee } from "@/lib/access";
-import { payReservation, reserveTickets } from "@/lib/booking";
+import {
+  payReservation,
+  releaseReservation,
+  reserveTickets,
+} from "@/lib/booking";
 import { cancelMyTicket } from "@/lib/cancellation";
 import type { BookingState } from "@/lib/booking-types";
 import { RuleError } from "@/lib/events";
@@ -96,6 +100,31 @@ export async function payReservationAction(formData: FormData) {
   }
 
   redirect(`/receipts/${encodeURIComponent(reference)}?email=${email}`);
+}
+
+// The explicit way out of a pending hold. It is a plain form post so it works
+// without JavaScript, and a refusal comes back on the checkout page.
+export async function releaseReservationAction(formData: FormData) {
+  const user = await requireAttendee();
+  const reference = String(formData.get("reference") ?? "");
+
+  let eventId: string;
+  try {
+    const result = await releaseReservation(user, reference);
+    eventId = result.eventId;
+  } catch (error) {
+    if (error instanceof RuleError) {
+      redirect(
+        `/checkout/${encodeURIComponent(reference)}?problem=${encodeURIComponent(error.message)}`,
+      );
+    }
+    throw error;
+  }
+
+  revalidatePath("/");
+  revalidatePath(`/events/${eventId}`);
+  revalidatePath(`/checkout/${reference}`);
+  redirect(`/events/${eventId}?released=1`);
 }
 
 // Resending is scoped by attendee inside the query, exactly like reading a

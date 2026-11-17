@@ -302,7 +302,10 @@ The hold is a timestamp, not a scheduled job: every availability query ignores a
 pending payment whose `expiresAt` has passed, so abandoning the checkout returns
 the seats by itself. The event page subtracts both sold tickets and live holds,
 which is why a seat disappears while someone is paying and comes back if they
-leave.
+leave. One account can hold at most two unpaid reservations at once; a third is
+refused until one is paid or released. Reservation and payment attempts are also
+rate-limited per account, and the checkout has a **Release seats now** action
+that closes the hold immediately instead of waiting for the timer.
 
 Each ticket carries its own code: 128 bits of randomness in Crockford base32
 with dashes, which is the string the QR image holds. After payment the code is on
@@ -370,9 +373,9 @@ payment explains the decision instead of looking as if the refund was forgotten.
 The refund's unique ticket id makes a repeated cancellation idempotent. No money
 moves: the refund row is the record.
 
-A payment is `pending`, `paid`, `expired` or `failed`. An expired hold or a
-refused discount shows the reason on the checkout page rather than a receipt,
-and the seats stop counting immediately.
+A payment is `pending`, `paid`, `expired`, `failed` or `released`. An expired
+hold, a released hold or a refused discount shows the reason on the checkout
+page rather than a receipt, and the seats stop counting immediately.
 
 ### Ticket email
 
@@ -580,11 +583,13 @@ sold-out refusal, more than six refused, an event that is not on sale, a ticket
 type from another event, the event-level backstop when the event itself is full,
 and a cancelled ticket returning its seat.
 - **Payment and receipts**: a reservation writing a reference and quote but no
-ticket, a live hold blocking another reservation, an expired hold releasing the
-seats, paying once and paying twice, the receipt carrying the reference, total
-and tickets, another attendee refused the checkout and receipt, a hold that has
-run out refused, a limited code claimed only on payment, an abandoned checkout
-spending no code, and a code switched off mid-checkout releasing the seats.
+  ticket, a live hold blocking another reservation, an expired hold releasing the
+  seats, the per-account hold cap and release action, reservation and payment
+  rate limits, paying once and paying twice, the receipt carrying the reference,
+  total and tickets, another attendee refused the checkout and receipt, a hold
+  that has run out refused, a limited code claimed only on payment, an abandoned
+  checkout spending no code, and a code switched off mid-checkout releasing the
+  seats.
 - **Refunds**: a single paid ticket cancelled and shown on the receipt and the
 dashboard, a three-ticket booking refunded one seat at a time without touching
 the rest, an event-wide cancel refunding unused seats and recording a used seat
@@ -614,7 +619,7 @@ Seeded values:
 | `users.isActive`   | `true` (signs in), `false` (deactivated, sessions refused)         |
 | `events.status`    | `draft`, `published`, `cancelled`                                  |
 | `tickets.status`   | `valid`, `cancelled`, `used`                                       |
-| `payments.status`  | `pending`, `paid`, `expired`, `failed`                             |
+| `payments.status`  | `pending`, `paid`, `expired`, `failed`, `released`                 |
 | `refunds.status`   | `refunded`, `no_refund`                                            |
 | `check_ins.result` | `accepted`, `already_used`, `cancelled`, `unknown`, `wrong_event`, `outside_window` |
 

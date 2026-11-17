@@ -4,7 +4,11 @@ import {
   activeHoldsByType,
   findCheckout,
   findReceipt,
+  MAX_ACTIVE_HOLDS,
+  PAYMENT_RATE_LIMIT,
   payReservation,
+  releaseReservation,
+  RESERVATION_RATE_LIMIT,
   reserveTickets,
 } from "@/lib/booking";
 
@@ -80,6 +84,101 @@ describe("reservation", () => {
 
     const second = await reserveTickets(other, event.id, type.id, 1);
     expect(second.reference).not.toBe(reference);
+  });
+});
+
+describe("unpaid holds", () => {
+  it("caps active holds and frees a slot when one is released", async () => {
+    const { attendee, event, type } = await onSale(10);
+    const first = await reserveTickets(attendee, event.id, type.id, 1);
+    await reserveTickets(attendee, event.id, type.id, 1);
+
+    await expect(
+      reserveTickets(attendee, event.id, type.id, 1),
+    ).rejects.toThrow(
+      new RegExp(`${MAX_ACTIVE_HOLDS} unpaid reservations`),
+    );
+
+    await releaseReservation(attendee, first.reference);
+    await expect(
+      reserveTickets(attendee, event.id, type.id, 1),
+    ).resolves.toHaveProperty("reference");
+  });
+
+  it("does not count an expired hold against the cap", async () => {
+    const { attendee, event, type } = await onSale(10);
+    const first = await reserveTickets(attendee, event.id, type.id, 1);
+    await reserveTickets(attendee, event.id, type.id, 1);
+
+    await prisma.payment.update({
+      where: { reference: first.reference },
+      data: { expiresAt: new Date(Date.now() - 60_000) },
+    });
+
+    await expect(
+      reserveTickets(attendee, event.id, type.id, 1),
+    ).resolves.toHaveProperty("reference");
+  });
+
+  it("releases a pending hold immediately and leaves the payment closed", async () => {
+    const { attendee, event, type } = await onSale(1);
+    const other = await makeUser("attendee");
+    const { reference } = await reserveTickets(attendee, event.id, type.id, 1);
+
+    const released = await releaseReservation(attendee, reference);
+    expect(released).toMatchObject({ eventId: event.id, released: true });
+    expect((await paymentFor(reference))?.status).toBe("released");
+    expect((await activeHoldsByType(event.id)).get(type.id)).toBeUndefined();
+
+    // A second click is a no-op, and the seat is available to someone else.
+    expect((await releaseReservation(attendee, reference)).released).toBe(false);
+    await expect(
+      reserveTickets(other, event.id, type.id, 1),
+    ).resolves.toHaveProperty("reference");
+  });
+
+  it("scopes release to the holder and refuses a paid booking", async () => {
+    const { attendee, event, type } = await onSale(1);
+    const other = await makeUser("attendee");
+    const { reference } = await reserveTickets(attendee, event.id, type.id, 1);
+
+    await expect(releaseReservation(other, reference)).rejects.toThrow(
+      /not found/,
+    );
+    await payReservation(attendee, reference);
+    await expect(releaseReservation(attendee, reference)).rejects.toThrow(
+      /already paid/,
+    );
+  });
+});
+
+describe("request limits", () => {
+  it("stops repeated reservation attempts", async () => {
+    const attendee = await makeUser("attendee");
+
+    for (let attempt = 0; attempt < RESERVATION_RATE_LIMIT; attempt += 1) {
+      await expect(
+        reserveTickets(attendee, "missing-event", "missing-type", 1),
+      ).rejects.toThrow(/not on sale/);
+    }
+
+    await expect(
+      reserveTickets(attendee, "missing-event", "missing-type", 1),
+    ).rejects.toThrow(/Too many reservation attempts/);
+  });
+
+  it("stops repeated payment attempts", async () => {
+    const attendee = await makeUser("attendee");
+
+    for (let attempt = 0; attempt < PAYMENT_RATE_LIMIT; attempt += 1) {
+      await expect(
+        payReservation(attendee, `PAY-MISSING-${attempt}`),
+      ).rejects.toThrow(/not found/);
+    }
+
+    await expect(
+      payReservation(attendee, "PAY-MISSING-AGAIN"),
+    ).rejects.toThrow(/Too many payment attempts/);
   });
 });
 
