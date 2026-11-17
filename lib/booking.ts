@@ -531,6 +531,18 @@ export function findReceipt(user: SessionUser, reference: string) {
         orderBy: { issuedAt: "asc" },
         select: { id: true, code: true, status: true },
       },
+      refunds: {
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          reference: true,
+          amountCents: true,
+          status: true,
+          reason: true,
+          createdAt: true,
+          ticket: { select: { code: true } },
+        },
+      },
     },
   });
 }

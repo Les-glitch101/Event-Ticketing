@@ -134,10 +134,35 @@ model Payment {
   ticketType   TicketType    @relation(fields: [ticketTypeId], references: [id], onDelete: Restrict)
   discountCode DiscountCode? @relation(fields: [discountCodeId], references: [id], onDelete: SetNull)
   tickets      Ticket[]
+  refunds      Refund[]
 
   @@index([attendeeId, status])
   @@index([eventId, status, expiresAt])
   @@map("payments")
+}
+
+// A simulated refund (or explicit decision not to refund) against one ticket.
+// A paid booking can have several: cancelling one ticket of three refunds that
+// ticket's snapshot, and an event-wide cancel walks the remaining tickets. The
+// unique ticketId makes the operation idempotent, and amountCents is zero when
+// status is no_refund so sums never count a decision as money returned.
+model Refund {
+  id          String   @id @default(cuid())
+  reference   String   @unique
+  paymentId   String
+  ticketId    String?  @unique
+  amountCents Int
+  // refunded | no_refund
+  status      String   @default("refunded")
+  reason      String
+  createdAt   DateTime @default(now())
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  ticket  Ticket? @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+
+  @@index([paymentId])
+  @@index([ticketId])
+  @@map("refunds")
 }
 
 // One code per event. Codes are stored uppercase so "student20" and
@@ -184,6 +209,7 @@ model Ticket {
   ticketType   TicketType    @relation(fields: [ticketTypeId], references: [id], onDelete: Restrict)
   discountCode DiscountCode? @relation(fields: [discountCodeId], references: [id], onDelete: SetNull)
   payment      Payment?      @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  refunds      Refund[]
   attendee     User          @relation("TicketAttendee", fields: [attendeeId], references: [id], onDelete: Restrict)
   checkedInBy  User?         @relation("TicketCheckedInBy", fields: [checkedInById], references: [id], onDelete: Restrict)
   checkIns     CheckIn[]

@@ -38,8 +38,16 @@ export default async function DashboardPage({ params }: PageProps) {
     throw error;
   }
 
-  const { event, sold, checkedIn, remaining, revenueCents, cancelled, types } =
-    data;
+  const {
+    event,
+    sold,
+    checkedIn,
+    remaining,
+    revenueCents,
+    refundedCents,
+    cancelled,
+    types,
+  } = data;
   const checkedInPercent = sold === 0 ? 0 : Math.round((checkedIn / sold) * 100);
 
   return (
@@ -86,7 +94,11 @@ export default async function DashboardPage({ params }: PageProps) {
         <div className="stat">
           <p className="stat-label">Revenue</p>
           <p className="stat-value">{formatRand(revenueCents)}</p>
-          <p className="stat-note">valid and used tickets</p>
+          <p className="stat-note">
+            {refundedCents > 0
+              ? `valid and used tickets; ${formatRand(refundedCents)} refunded`
+              : "valid and used tickets"}
+          </p>
         </div>
       </section>
 

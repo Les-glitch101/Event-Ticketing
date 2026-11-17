@@ -18,6 +18,7 @@ function nextId() {
 // point of the design, so the order matters here too.
 export async function resetDb() {
   await prisma.checkIn.deleteMany();
+  await prisma.refund.deleteMany();
   await prisma.ticket.deleteMany();
   await prisma.payment.deleteMany();
   await prisma.ticketType.deleteMany();

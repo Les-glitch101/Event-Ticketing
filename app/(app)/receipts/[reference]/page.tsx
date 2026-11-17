@@ -35,6 +35,22 @@ export default async function ReceiptPage({
 
   const subtotalCents = payment.unitPriceCents * payment.quantity;
   const discountCents = subtotalCents - payment.totalCents;
+  const refundedCents = payment.refunds
+    .filter((refund) => refund.status === "refunded")
+    .reduce((total, refund) => total + refund.amountCents, 0);
+  const netCents = payment.totalCents - refundedCents;
+  const refundLabel =
+    refundedCents === 0
+      ? "Paid"
+      : netCents === 0
+        ? "Refunded"
+        : "Partially refunded";
+  const refundBadge =
+    refundedCents === 0
+      ? "badge badge-open"
+      : netCents === 0
+        ? "badge badge-cancelled"
+        : "badge badge-draft";
 
   return (
     <main className="page">
@@ -69,8 +85,12 @@ export default async function ReceiptPage({
 
       <section className="panel">
         <div className="panel-head">
-          <h2>{formatRand(payment.totalCents)} paid</h2>
-          <span className="badge badge-open">Paid</span>
+          <h2>
+            {refundedCents > 0
+              ? `${formatRand(netCents)} net`
+              : `${formatRand(payment.totalCents)} paid`}
+          </h2>
+          <span className={refundBadge}>{refundLabel}</span>
         </div>
 
         <dl className="facts">
@@ -92,6 +112,12 @@ export default async function ReceiptPage({
             <dt>Billed to</dt>
             <dd>{user.email}</dd>
           </div>
+          {refundedCents > 0 ? (
+            <div>
+              <dt>Refunded</dt>
+              <dd>{formatRand(refundedCents)}</dd>
+            </div>
+          ) : null}
         </dl>
 
         <div className="table-wrap">
@@ -123,11 +149,27 @@ export default async function ReceiptPage({
                   <td className="num">-{formatRand(discountCents)}</td>
                 </tr>
               ) : null}
+              {refundedCents > 0 ? (
+                <tr>
+                  <td>Total paid</td>
+                  <td className="num" />
+                  <td className="num">{formatRand(payment.totalCents)}</td>
+                </tr>
+              ) : null}
+              {refundedCents > 0 ? (
+                <tr>
+                  <td>Refunds</td>
+                  <td className="num" />
+                  <td className="num">-{formatRand(refundedCents)}</td>
+                </tr>
+              ) : null}
             </tbody>
             <tfoot>
               <tr>
-                <th colSpan={2}>Total paid</th>
-                <td className="num">{formatRand(payment.totalCents)}</td>
+                <th colSpan={2}>
+                  {refundedCents > 0 ? "Net paid" : "Total paid"}
+                </th>
+                <td className="num">{formatRand(netCents)}</td>
               </tr>
             </tfoot>
           </table>
@@ -137,6 +179,68 @@ export default async function ReceiptPage({
           Simulated payment: no money moved. This receipt is a record of the
           test transaction, and the reference identifies it.
         </p>
+      </section>
+
+      <section className="panel">
+        <div className="panel-head">
+          <h2>Refunds</h2>
+          <span className="tag">
+            {payment.refunds.length === 0
+              ? "None"
+              : `${payment.refunds.length} recorded`}
+          </span>
+        </div>
+        {payment.refunds.length === 0 ? (
+          <p>
+            No refunds have been recorded on this payment. A paid ticket
+            cancelled before the cut-off will show its refund here.
+          </p>
+        ) : (
+          <>
+            <p className="hint">
+              Each line is a simulated refund or an explicit no-refund
+              decision. The amounts are already taken off the net paid above.
+            </p>
+            <div className="table-wrap">
+              <table className="data">
+                <thead>
+                  <tr>
+                    <th scope="col">Reference</th>
+                    <th scope="col">Ticket</th>
+                    <th scope="col">Amount</th>
+                    <th scope="col">Recorded</th>
+                    <th scope="col">Reason</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {payment.refunds.map((refund) => (
+                    <tr key={refund.id}>
+                      <td>
+                        <code>{refund.reference}</code>
+                      </td>
+                      <td>
+                        {refund.ticket ? (
+                          <Link href={`/tickets/${refund.ticket.code}`}>
+                            {refund.ticket.code}
+                          </Link>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                      <td className="num">
+                        {refund.status === "refunded"
+                          ? `-${formatRand(refund.amountCents)}`
+                          : "No refund"}
+                      </td>
+                      <td>{formatWhen(refund.createdAt)}</td>
+                      <td>{refund.reason}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
       </section>
 
       <section className="panel">

@@ -11,6 +11,7 @@ const PASSWORD_COST = 12;
 async function main() {
   // Cleared in dependency order so the script can be run more than once.
   await prisma.checkIn.deleteMany();
+  await prisma.refund.deleteMany();
   await prisma.ticket.deleteMany();
   // Payments restrict their ticket type, event and attendee, so they go before
   // any of those rows can be removed.

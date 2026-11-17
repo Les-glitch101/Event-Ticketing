@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { recordRefund } from "@/lib/refunds";
 import type { SessionUser } from "@/lib/session";
 
 // Rules that a page or an action must not be trusted to remember. Anything
@@ -306,6 +307,18 @@ export async function publishEvent(user: SessionUser, eventId: string) {
 // cancel and the admin's, so the two cannot drift apart.
 export async function cancelEventRecord(eventId: string) {
   await prisma.$transaction(async (tx) => {
+    // Read before the status change so each ticket keeps whether it was unused
+    // or had already been through the door.
+    const tickets = await tx.ticket.findMany({
+      where: { eventId, status: { in: ["valid", "used"] } },
+      select: {
+        id: true,
+        status: true,
+        pricePaidCents: true,
+        paymentId: true,
+      },
+    });
+
     await tx.event.update({
       where: { id: eventId },
       data: { status: "cancelled" },
@@ -314,6 +327,25 @@ export async function cancelEventRecord(eventId: string) {
       where: { eventId, status: "valid" },
       data: { status: "cancelled" },
     });
+
+    // Unused paid seats are refunded. A ticket already used at the door is an
+    // explicit no-refund: the person attended, and the ticket history keeps
+    // that fact while the payment explains the decision.
+    for (const ticket of tickets) {
+      if (!ticket.paymentId || ticket.pricePaidCents <= 0) {
+        continue;
+      }
+      const used = ticket.status === "used";
+      await recordRefund(tx, {
+        paymentId: ticket.paymentId,
+        ticketId: ticket.id,
+        amountCents: used ? 0 : ticket.pricePaidCents,
+        status: used ? "no_refund" : "refunded",
+        reason: used
+          ? "The event was cancelled, but this ticket was already used at the door, so no refund is due."
+          : "The organiser cancelled the event; this unused ticket was refunded.",
+      });
+    }
   });
 }
 

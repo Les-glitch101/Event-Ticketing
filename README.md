@@ -14,9 +14,9 @@ scan.
 Week 4 of the build. Every core-scope story is in place: accounts and roles, the
 organiser's events and ticket types under the capacity rule, booking with a
 simulated payment and a receipt, the ticket page with its QR image,
-save-as-PNG and print, attendee cancellation with the 48-hour cut-off, phone
-check-in with a camera scanner and a typed-code fallback, the per-event
-dashboard and the admin screens. Discount codes, emailed PDF tickets with a
+save-as-PNG and print, attendee cancellation with the 48-hour cut-off and a
+simulated refund, phone check-in with a camera scanner and a typed-code
+fallback, the per-event dashboard and the admin screens. Discount codes, emailed PDF tickets with a
 calendar invite and the simulated gateway are the stretch goals that are also
 in. What remains is delivery: the technical report, the manual test table, the
 demo video and the live presentation.
@@ -360,6 +360,16 @@ the issued tickets. It is looked up by reference and attendee id together, so
 another person's reference is not found. The ticket page links back to its
 receipt, and the receipt is also reachable from that page later.
 
+Cancelling a paid ticket writes a simulated refund against both the payment and
+the ticket. The payment keeps its original total; the receipt gains a `REF-`
+line with the amount and reason, and shows the net paid after refunds. A
+three-ticket booking can therefore be refunded one seat at a time. Cancelling a
+whole event refunds every unused paid ticket in the same transaction and records
+an explicit no-refund line for any paid ticket already used at the door, so the
+payment explains the decision instead of looking as if the refund was forgotten.
+The refund's unique ticket id makes a repeated cancellation idempotent. No money
+moves: the refund row is the record.
+
 A payment is `pending`, `paid`, `expired` or `failed`. An expired hold or a
 refused discount shows the reason on the checkout page rather than a receipt,
 and the seats stop counting immediately.
@@ -392,7 +402,8 @@ and the ticket page. The rule lives in `lib/cancellation.ts`:
 - Cancellation closes 48 hours before the event starts. Inside that window the
   refusal names the moment it closed, for example "Cancellation closed at 19:00
   on 19 November."
-- Cancelling only changes the status to `cancelled`; nothing is deleted, so the
+- Cancelling changes the status to `cancelled` and, for a paid ticket, writes
+  its simulated refund in the same transaction. Nothing is deleted, so the
   history survives. The seat is free again without a counter to decrement,
   because every seat count in the app excludes cancelled tickets (BR-06).
 - A ticket already used at the door cannot be cancelled, and a second cancel on
@@ -463,9 +474,11 @@ organiser's view of one event (US-20 and US-21).
 - Sold means valid plus used, the same definition the seat counts use everywhere
   else. Cancelled tickets are not sold and carry no revenue; the count is shown
   as a note under the figures so it is visible without being silently added in.
-- Revenue is a count per ticket type times that type's price, because the price
-  is fixed per type. Verified by hand and by test against tickets with two
-  different prices.
+- Revenue is the sum of the `pricePaidCents` snapshots on valid and used
+  tickets, so discounts are included and cancelled seats are not. The dashboard
+  also shows how much has been refunded, and the revenue equals a payment's
+  total minus its recorded refunds; tests assert that agreement after a partial
+  and a full refund.
 - A per-type table repeats those numbers: price, sold against quantity, checked
   in, seats left and revenue, with a total row.
 - The last twenty accepted scans, newest first, with attendee, type, time and
@@ -572,11 +585,16 @@ seats, paying once and paying twice, the receipt carrying the reference, total
 and tickets, another attendee refused the checkout and receipt, a hold that has
 run out refused, a limited code claimed only on payment, an abandoned checkout
 spending no code, and a code switched off mid-checkout releasing the seats.
+- **Refunds**: a single paid ticket cancelled and shown on the receipt and the
+dashboard, a three-ticket booking refunded one seat at a time without touching
+the rest, an event-wide cancel refunding unused seats and recording a used seat
+as an explicit no-refund, and an individual cancellation followed by an event
+cancel that does not refund the same seat twice.
 
 ## Database
 
-Seven tables cover the ticket flow: `users`, `events`, `ticket_types`,
-`discount_codes`, `payments`, `tickets` and `check_ins`. Two more,
+Eight tables cover the ticket flow: `users`, `events`, `ticket_types`,
+`discount_codes`, `payments`, `refunds`, `tickets` and `check_ins`. Two more,
 `email_verifications` and `password_resets`, hold the one-time codes. The entity
 relationship diagram and the reasoning behind each constraint are in the
 project plan (`docs/Mokone_20240514_Project7_ProjectPlan.docx`, section
@@ -597,6 +615,7 @@ Seeded values:
 | `events.status`    | `draft`, `published`, `cancelled`                                  |
 | `tickets.status`   | `valid`, `cancelled`, `used`                                       |
 | `payments.status`  | `pending`, `paid`, `expired`, `failed`                             |
+| `refunds.status`   | `refunded`, `no_refund`                                            |
 | `check_ins.result` | `accepted`, `already_used`, `cancelled`, `unknown`, `wrong_event`, `outside_window` |
 
 ## Libraries

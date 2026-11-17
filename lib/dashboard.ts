@@ -37,6 +37,7 @@ export type Dashboard = {
   checkedIn: number;
   remaining: number;
   revenueCents: number;
+  refundedCents: number;
   cancelled: number;
   types: TypeSummary[];
   recent: RecentScan[];
@@ -59,7 +60,7 @@ export async function eventDashboard(
 
   // One grouped read rather than a count per type, so the page does not get
   // slower as the number of ticket types grows.
-  const [rows, cancelled, recent] = await Promise.all([
+  const [rows, cancelled, refunds, recent] = await Promise.all([
     prisma.ticket.groupBy({
       by: ["ticketTypeId", "status"],
       where: { eventId: event.id, status: { in: ["valid", "used"] } },
@@ -67,6 +68,10 @@ export async function eventDashboard(
       _sum: { pricePaidCents: true },
     }),
     prisma.ticket.count({ where: { eventId: event.id, status: "cancelled" } }),
+    prisma.refund.aggregate({
+      where: { status: "refunded", payment: { eventId: event.id } },
+      _sum: { amountCents: true },
+    }),
     prisma.checkIn.findMany({
       where: { result: "accepted", ticket: { eventId: event.id } },
       orderBy: [{ scannedAt: "desc" }],
@@ -138,6 +143,9 @@ export async function eventDashboard(
     checkedIn: types.reduce((total, type) => total + type.checkedIn, 0),
     remaining: Math.max(0, event.capacity - sold),
     revenueCents: types.reduce((total, type) => total + type.revenueCents, 0),
+    // Shown beside revenue so the organiser can reconcile a payment's net
+    // amount with the tickets that remain valid or used.
+    refundedCents: refunds._sum.amountCents ?? 0,
     cancelled,
     types,
     recent: recent.map((row) => ({
