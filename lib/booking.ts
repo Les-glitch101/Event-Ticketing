@@ -29,6 +29,38 @@ class PaymentRuleError extends RuleError {
   }
 }
 
+// The conditional claim below lost the race: another request has already paid
+// this reservation. It is not a failure, so the caller returns that payment's
+// tickets instead of closing the row or issuing another set.
+class PaymentAlreadyPaidError extends RuleError {
+  constructor() {
+    super("This payment has already been processed.");
+    this.name = "PaymentAlreadyPaidError";
+  }
+}
+
+// Prisma's code for a write conflict or deadlock, which is what a second
+// simultaneous transaction can receive from SQLite instead of a zero count.
+function isWriteConflict(error: unknown) {
+  return (error as { code?: string }).code === "P2034";
+}
+
+async function paidResult(user: SessionUser, reference: string) {
+  const payment = await prisma.payment.findFirst({
+    where: { reference, attendeeId: user.id, status: "paid" },
+    include: {
+      tickets: {
+        orderBy: { issuedAt: "asc" },
+        select: { id: true, code: true },
+      },
+    },
+  });
+  if (!payment) {
+    return null;
+  }
+  return { reference, tickets: payment.tickets, alreadyPaid: true };
+}
+
 type DiscountRow = {
   id: string;
   kind: string;
@@ -224,168 +256,224 @@ export async function reserveTickets(
 
 // Completing the simulated payment is one transaction: the seats are checked
 // again with this reservation's own hold excluded, a limited code is claimed,
-// the tickets are written and the payment becomes paid. If any rule fails the
-// whole thing rolls back and the reservation is closed outside the transaction.
+// the payment is claimed with a conditional update, and only then are the
+// tickets written. If any rule fails the whole thing rolls back and the
+// reservation is closed by the exported wrapper outside the transaction.
+async function payOnce(user: SessionUser, reference: string) {
+  return prisma.$transaction(async (tx) => {
+    const payment = await tx.payment.findFirst({
+      where: { reference, attendeeId: user.id },
+      include: {
+        event: {
+          select: {
+            id: true,
+            capacity: true,
+            status: true,
+            startsAt: true,
+          },
+        },
+        ticketType: {
+          select: { id: true, name: true, quantity: true },
+        },
+      },
+    });
+    if (!payment) {
+      throw new RuleError("That payment was not found.");
+    }
+
+    if (payment.status === "paid") {
+      const tickets = await tx.ticket.findMany({
+        where: { paymentId: payment.id },
+        orderBy: { issuedAt: "asc" },
+        select: { id: true, code: true },
+      });
+      return { reference, tickets, alreadyPaid: true };
+    }
+
+    if (payment.status !== "pending") {
+      throw new RuleError(
+        payment.status === "expired"
+          ? "The hold on these seats expired. Start the booking again."
+          : "This payment is closed. Start the booking again.",
+      );
+    }
+
+    const now = new Date();
+    if (payment.expiresAt <= now) {
+      throw new PaymentRuleError(
+        "The 15-minute hold on these seats expired. Start the booking again.",
+        "expired",
+      );
+    }
+
+    if (payment.event.status !== "published" || payment.event.startsAt <= now) {
+      throw new RuleError(
+        "This event is no longer on sale. Your simulated card was not charged.",
+      );
+    }
+
+    const { typeSold, eventSold, typeHeld, eventHeld } = await availability(
+      tx,
+      payment.eventId,
+      payment.ticketTypeId,
+      now,
+      payment.id,
+    );
+
+    const typeLeft =
+      payment.ticketType.quantity - typeSold - typeHeld;
+    if (payment.quantity > typeLeft) {
+      throw new RuleError(
+        typeLeft <= 0
+          ? "This ticket type sold out before the payment completed. Your simulated card was not charged."
+          : `Only ${typeLeft} ${typeLeft === 1 ? "seat is" : "seats are"} left now, and this booking has ${payment.quantity}. Your simulated card was not charged.`,
+      );
+    }
+
+    if (payment.quantity > payment.event.capacity - eventSold - eventHeld) {
+      throw new RuleError(
+        "The event sold out before the payment completed. Your simulated card was not charged.",
+      );
+    }
+
+    if (payment.discountCodeId) {
+      const record = await tx.discountCode.findUnique({
+        where: { id: payment.discountCodeId },
+        select: {
+          id: true,
+          code: true,
+          kind: true,
+          value: true,
+          isActive: true,
+          expiresAt: true,
+          maxUses: true,
+          usedCount: true,
+        },
+      });
+      if (!record) {
+        throw new RuleError(
+          "The discount code on this booking is no longer available. Start the booking again.",
+        );
+      }
+      assertDiscountUsable(record, record.code);
+
+      // The guarded update is what stops two checkouts spending the last use
+      // of a limited code at the same moment.
+      const claimed = await tx.discountCode.updateMany({
+        where: {
+          id: record.id,
+          ...(record.maxUses !== null
+            ? { usedCount: { lt: record.maxUses } }
+            : {}),
+        },
+        data: { usedCount: { increment: 1 } },
+      });
+      if (claimed.count === 0) {
+        throw new RuleError(
+          `"${record.code}" has been used up. Start the booking again.`,
+        );
+      }
+    }
+
+    // The atomic claim. Two Pay posts can both read "pending" above; only
+    // the conditional update that matches a row may go on to create tickets.
+    // The second one either sees a zero count or a write conflict and is
+    // returned the already-paid tickets by the wrapper below.
+    const paidAt = new Date();
+    const claimed = await tx.payment.updateMany({
+      where: {
+        id: payment.id,
+        status: "pending",
+        expiresAt: { gt: now },
+      },
+      data: { status: "paid", paidAt, cardLast4: "4242" },
+    });
+    if (claimed.count === 0) {
+      const current = await tx.payment.findUnique({
+        where: { id: payment.id },
+        select: { status: true },
+      });
+      if (current?.status === "paid") {
+        throw new PaymentAlreadyPaidError();
+      }
+      throw new RuleError("This payment is closed. Start the booking again.");
+    }
+
+    const tickets: { id: string; code: string }[] = [];
+    for (let issued = 0; issued < payment.quantity; issued += 1) {
+      tickets.push(
+        await tx.ticket.create({
+          data: {
+            eventId: payment.eventId,
+            ticketTypeId: payment.ticketTypeId,
+            attendeeId: user.id,
+            code: generateTicketCode(),
+            pricePaidCents: payment.unitPriceCents,
+            discountCodeId: payment.discountCodeId,
+            paymentId: payment.id,
+            status: "valid",
+          },
+          select: { id: true, code: true },
+        }),
+      );
+    }
+
+    return { reference, tickets, alreadyPaid: false };
+  });
+}
+
 export async function payReservation(user: SessionUser, reference: string) {
   if (user.role !== "attendee") {
     throw new RuleError("Only attendees can pay for tickets.");
   }
 
-  try {
-    return await prisma.$transaction(async (tx) => {
-      const payment = await tx.payment.findFirst({
-        where: { reference, attendeeId: user.id },
-        include: {
-          event: {
-            select: {
-              id: true,
-              capacity: true,
-              status: true,
-              startsAt: true,
-            },
-          },
-          ticketType: {
-            select: { id: true, name: true, quantity: true },
-          },
-        },
-      });
-      if (!payment) {
-        throw new RuleError("That payment was not found.");
-      }
-
-      if (payment.status === "paid") {
-        const tickets = await tx.ticket.findMany({
-          where: { paymentId: payment.id },
-          orderBy: { issuedAt: "asc" },
-          select: { id: true, code: true },
-        });
-        return { payment, tickets, alreadyPaid: true };
-      }
-
-      if (payment.status !== "pending") {
-        throw new RuleError(
-          payment.status === "expired"
-            ? "The hold on these seats expired. Start the booking again."
-            : "This payment is closed. Start the booking again.",
-        );
-      }
-
-      const now = new Date();
-      if (payment.expiresAt <= now) {
-        throw new PaymentRuleError(
-          "The 15-minute hold on these seats expired. Start the booking again.",
-          "expired",
-        );
-      }
-
-      if (payment.event.status !== "published" || payment.event.startsAt <= now) {
-        throw new RuleError(
-          "This event is no longer on sale. Your simulated card was not charged.",
-        );
-      }
-
-      const { typeSold, eventSold, typeHeld, eventHeld } = await availability(
-        tx,
-        payment.eventId,
-        payment.ticketTypeId,
-        now,
-        payment.id,
-      );
-
-      const typeLeft =
-        payment.ticketType.quantity - typeSold - typeHeld;
-      if (payment.quantity > typeLeft) {
-        throw new RuleError(
-          typeLeft <= 0
-            ? "This ticket type sold out before the payment completed. Your simulated card was not charged."
-            : `Only ${typeLeft} ${typeLeft === 1 ? "seat is" : "seats are"} left now, and this booking has ${payment.quantity}. Your simulated card was not charged.`,
-        );
-      }
-
-      if (payment.quantity > payment.event.capacity - eventSold - eventHeld) {
-        throw new RuleError(
-          "The event sold out before the payment completed. Your simulated card was not charged.",
-        );
-      }
-
-      if (payment.discountCodeId) {
-        const record = await tx.discountCode.findUnique({
-          where: { id: payment.discountCodeId },
-          select: {
-            id: true,
-            code: true,
-            kind: true,
-            value: true,
-            isActive: true,
-            expiresAt: true,
-            maxUses: true,
-            usedCount: true,
-          },
-        });
-        if (!record) {
-          throw new RuleError(
-            "The discount code on this booking is no longer available. Start the booking again.",
-          );
+  // A second simultaneous post must never write a second set of tickets. The
+  // conditional claim inside payOnce decides the single winner; the loser
+  // reads the same paid row and returns its tickets. A SQLite write conflict
+  // is retried once, then answered from the paid row if the winner committed.
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      return await payOnce(user, reference);
+    } catch (error) {
+      if (error instanceof PaymentAlreadyPaidError) {
+        const existing = await paidResult(user, reference);
+        if (existing) {
+          return existing;
         }
-        assertDiscountUsable(record, record.code);
-
-        // The guarded update is what stops two checkouts spending the last use
-        // of a limited code at the same moment.
-        const claimed = await tx.discountCode.updateMany({
-          where: {
-            id: record.id,
-            ...(record.maxUses !== null
-              ? { usedCount: { lt: record.maxUses } }
-              : {}),
-          },
-          data: { usedCount: { increment: 1 } },
-        });
-        if (claimed.count === 0) {
-          throw new RuleError(
-            `"${record.code}" has been used up. Start the booking again.`,
-          );
-        }
-      }
-
-      const tickets: { id: string; code: string }[] = [];
-      for (let issued = 0; issued < payment.quantity; issued += 1) {
-        tickets.push(
-          await tx.ticket.create({
-            data: {
-              eventId: payment.eventId,
-              ticketTypeId: payment.ticketTypeId,
-              attendeeId: user.id,
-              code: generateTicketCode(),
-              pricePaidCents: payment.unitPriceCents,
-              discountCodeId: payment.discountCodeId,
-              paymentId: payment.id,
-              status: "valid",
-            },
-            select: { id: true, code: true },
-          }),
+        throw new RuleError(
+          "This payment is already being processed. Open the receipt in a moment.",
         );
       }
 
-      const paidAt = new Date();
-      const paid = await tx.payment.update({
-        where: { id: payment.id },
-        data: { status: "paid", paidAt, cardLast4: "4242" },
-      });
+      if (isWriteConflict(error)) {
+        const existing = await paidResult(user, reference);
+        if (existing) {
+          return existing;
+        }
+        if (attempt === 0) {
+          continue;
+        }
+        throw new RuleError(
+          "Another payment attempt is still finishing. Refresh in a moment to see the receipt.",
+        );
+      }
 
-      return { payment: paid, tickets, alreadyPaid: false };
-    });
-  } catch (error) {
-    if (error instanceof RuleError) {
-      await prisma.payment.updateMany({
-        where: { reference, attendeeId: user.id, status: "pending" },
-        data: {
-          status:
-            error instanceof PaymentRuleError ? error.paymentStatus : "failed",
-        },
-      });
+      if (error instanceof RuleError) {
+        await prisma.payment.updateMany({
+          where: { reference, attendeeId: user.id, status: "pending" },
+          data: {
+            status:
+              error instanceof PaymentRuleError
+                ? error.paymentStatus
+                : "failed",
+          },
+        });
+      }
+      throw error;
     }
-    throw error;
   }
+
+  throw new RuleError("The payment could not be completed. Try again.");
 }
 
 export async function findCheckout(user: SessionUser, reference: string) {

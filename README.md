@@ -348,6 +348,12 @@ shows the fixed test card, records only `cardLast4 = 4242`, and states plainly
 that no money moves. The total comes from the quote stored at reservation, so a
 price change during checkout cannot alter it.
 
+Paying is safe against a double submit. The payment row is claimed with a
+conditional `pending` -> `paid` update before any ticket is written, so only one
+request can issue tickets; a second simultaneous post gets the same paid tickets
+and ends at the same receipt, and a SQLite write conflict is retried once and
+then read back from the paid row.
+
 `/receipts/<reference>` is the receipt. It shows the payment reference, when it
 was paid, the card ending, the line item, any discount, the total and links to
 the issued tickets. It is looked up by reference and attendee id together, so

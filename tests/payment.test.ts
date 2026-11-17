@@ -146,6 +146,39 @@ describe("simulated payment", () => {
     expect(await prisma.ticket.count()).toBe(2);
   });
 
+  it("issues one set when several Pay posts arrive at the same moment", async () => {
+    const { attendee, event, type } = await onSale();
+    const { reference } = await reserveTickets(attendee, event.id, type.id, 2);
+
+    const results = await Promise.allSettled([
+      payReservation(attendee, reference),
+      payReservation(attendee, reference),
+      payReservation(attendee, reference),
+    ]);
+
+    // Every post, including the losers, answers with the same paid tickets.
+    const fulfilled = results.filter((result) => result.status === "fulfilled");
+    expect(fulfilled).toHaveLength(3);
+
+    const rows = await prisma.ticket.findMany({
+      where: { payment: { reference } },
+      select: { id: true, code: true },
+    });
+    expect(rows).toHaveLength(2);
+    expect(new Set(rows.map((row) => row.code)).size).toBe(2);
+    expect((await paymentFor(reference))?.status).toBe("paid");
+
+    // Every successful post sees the same two tickets, never a second set.
+    for (const result of fulfilled) {
+      if (result.status !== "fulfilled") {
+        continue;
+      }
+      expect(new Set(result.value.tickets.map((ticket) => ticket.id))).toEqual(
+        new Set(rows.map((row) => row.id)),
+      );
+    }
+  });
+
   it("refuses a hold whose fifteen minutes have passed", async () => {
     const { attendee, event, type } = await onSale();
     const { reference } = await reserveTickets(attendee, event.id, type.id, 1);
