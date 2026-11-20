@@ -197,6 +197,8 @@ export default async function ManageEventPage({
                                 name: type.name,
                                 price: (type.priceCents / 100).toFixed(2),
                                 quantity: String(type.quantity),
+                                requiresStudentVerification:
+                                  type.requiresStudentVerification,
                               }}
                               submitLabel="Save changes"
                               pendingLabel="Saving..."

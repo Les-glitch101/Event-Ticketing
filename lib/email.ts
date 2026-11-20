@@ -58,6 +58,9 @@ export async function sendEmail(input: EmailInput): Promise<SendResult> {
 
   const response = await fetch("https://api.sendgrid.com/v3/mail/send", {
     method: "POST",
+    // A stalled provider must not hold a registration or payment request open
+    // indefinitely. The caller already turns a throw into a friendly failure.
+    signal: AbortSignal.timeout(15_000),
     headers: {
       Authorization: `Bearer ${config.key}`,
       "Content-Type": "application/json",

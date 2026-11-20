@@ -103,6 +103,26 @@ export function TicketTypeForm({
         {errorFor("quantity")}
       </div>
 
+      <div className="field">
+        <label
+          className="checkbox-label"
+          htmlFor={`student-${typeId ?? "new"}`}
+        >
+          <input
+            id={`student-${typeId ?? "new"}`}
+            name="requiresStudentVerification"
+            type="checkbox"
+            defaultChecked={values.requiresStudentVerification ?? false}
+          />
+          Requires student verification
+        </label>
+        <p className="hint">
+          Buyers must submit a student card photo, confirm a student email and
+          be approved by an admin before they can reserve this type. Use
+          this for Student-priced tickets.
+        </p>
+      </div>
+
       <div>
         <button className="btn" type="submit" disabled={pending}>
           {pending ? pendingLabel : submitLabel}

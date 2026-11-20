@@ -100,7 +100,12 @@ export async function makeEvent(
 
 export function makeType(
   eventId: string,
-  input: { name?: string; priceCents?: number; quantity: number },
+  input: {
+    name?: string;
+    priceCents?: number;
+    quantity: number;
+    requiresStudentVerification?: boolean;
+  },
 ) {
   return prisma.ticketType.create({
     data: {
@@ -108,6 +113,8 @@ export function makeType(
       name: input.name ?? `Type ${nextId()}`,
       priceCents: input.priceCents ?? 10_000,
       quantity: input.quantity,
+      requiresStudentVerification:
+        input.requiresStudentVerification ?? false,
     },
   });
 }

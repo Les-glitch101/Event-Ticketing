@@ -2,6 +2,7 @@ import QRCode from "qrcode";
 
 import { formatRand, formatWhen } from "@/lib/datetime";
 import { sendEmail, type EmailAttachment } from "@/lib/email";
+import { RuleError } from "@/lib/events";
 import { prisma } from "@/lib/prisma";
 
 // The on-screen PDF is drawn in the browser, which cannot run inside a server
@@ -79,6 +80,25 @@ export type BuiltEmail = {
 function safeFileName(value: string, fallback: string) {
   const safe = value.replace(/[^a-z0-9]/gi, "").toUpperCase();
   return safe || fallback;
+}
+
+// Event titles, venues and attendee names are user text. The HTML part of the
+// email must render them as text, not as markup.
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (character) => {
+    switch (character) {
+      case "&":
+        return "&amp;";
+      case "<":
+        return "&lt;";
+      case ">":
+        return "&gt;";
+      case '"':
+        return "&quot;";
+      default:
+        return "&#39;";
+    }
+  });
 }
 
 function escapePdf(text: string) {
@@ -350,14 +370,14 @@ export function buildTicketEmail(
   const rows = tickets
     .map(
       (ticket) =>
-        `<tr><td>${ticket.ticketType.name}</td><td>${formatRand(ticket.pricePaidCents)}</td><td><code>${ticket.code}</code></td></tr>`,
+        `<tr><td>${escapeHtml(ticket.ticketType.name)}</td><td>${formatRand(ticket.pricePaidCents)}</td><td><code>${escapeHtml(ticket.code)}</code></td></tr>`,
     )
     .join("");
 
   const html = `<div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#1f2328;line-height:1.5">
-  <h1 style="font-size:22px;margin:0 0 8px">${event.title}</h1>
-  <p style="margin:0 0 16px;color:#57606a">${formatWhen(event.startsAt)} · ${event.venue}</p>
-  <p>Hi ${attendeeName}, your booking is confirmed.</p>
+  <h1 style="font-size:22px;margin:0 0 8px">${escapeHtml(event.title)}</h1>
+  <p style="margin:0 0 16px;color:#57606a">${formatWhen(event.startsAt)} · ${escapeHtml(event.venue)}</p>
+  <p>Hi ${escapeHtml(attendeeName)}, your booking is confirmed.</p>
   <table style="border-collapse:collapse;width:100%;margin:16px 0">
     <thead><tr><th align="left">Ticket</th><th align="left">Paid</th><th align="left">Code</th></tr></thead>
     <tbody>${rows}</tbody>
@@ -381,12 +401,14 @@ export function buildTicketEmail(
   return { subject, text: lines.join("\n"), html, attachments };
 }
 
-// Loads only the caller's own tickets, then sends one message for the batch.
-// The attendee id is part of the query, so another person's ticket cannot be
-// emailed by posting its id.
+// Loads only the caller's own valid tickets, then sends one message for the
+// batch. The attendee id is part of the query, so another person's ticket cannot
+// be emailed by posting its id. Cancelled and used tickets are left out: their
+// QR code would look real and be refused at the door, so sending one is worse
+// than sending nothing.
 export async function emailTicketsByIds(userId: string, ticketIds: string[]) {
   const tickets = await prisma.ticket.findMany({
-    where: { id: { in: ticketIds }, attendeeId: userId },
+    where: { id: { in: ticketIds }, attendeeId: userId, status: "valid" },
     orderBy: { issuedAt: "asc" },
     select: {
       code: true,
@@ -406,7 +428,9 @@ export async function emailTicketsByIds(userId: string, ticketIds: string[]) {
   });
 
   if (tickets.length === 0) {
-    throw new Error("There are no tickets to email.");
+    throw new RuleError(
+      "Only a valid ticket can be emailed. Cancelled and used tickets are not sent.",
+    );
   }
 
   const { attendee, ...rest } = tickets[0];

@@ -128,6 +128,17 @@ table.data tfoot td {
 }
 
 /* admin */
+/* offline door */
+.door-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  align-items: center;
+  margin-bottom: 0.75rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
 .table-form {
   display: flex;
   gap: 0.4rem;
@@ -135,13 +146,29 @@ table.data tfoot td {
   margin: 0;
 }
 
-.table-form select {
+.table-form select,
+.table-form input {
   padding: 0.3rem 0.4rem;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: #ffffff;
   color: var(--ink);
   font: inherit;
+  font-size: 0.9rem;
+}
+
+.table-form input {
+  width: 100%;
+  min-width: 12rem;
+}
+
+.pager {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 1rem;
+  color: var(--muted);
   font-size: 0.9rem;
 }
 
@@ -344,6 +371,20 @@ code {
   outline-offset: 1px;
 }
 
+.checkbox-label {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.field input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+  padding: 0;
+}
+
 .field input[aria-invalid="true"] {
   border-color: var(--danger);
 }
@@ -463,6 +504,31 @@ code {
 
 .page .panel {
   margin-top: 1.5rem;
+}
+
+/* profile: an identity rail beside the panel for whatever the role does here */
+.profile-layout {
+  display: grid;
+  gap: 1.25rem;
+  margin-top: 1.5rem;
+}
+
+.profile-column {
+  display: grid;
+  gap: 1.25rem;
+}
+
+/* The rail and its panels are spaced by the grid, so the panel's own top margin
+   would double the first gap. */
+.profile-layout .panel {
+  margin-top: 0;
+}
+
+@media (min-width: 60rem) {
+  .profile-layout {
+    grid-template-columns: minmax(0, 22rem) minmax(0, 1fr);
+    align-items: start;
+  }
 }
 
 .field-row {
@@ -735,6 +801,20 @@ code {
   overflow-x: auto;
 }
 
+.student-card-photo {
+  display: block;
+  width: 5.5rem;
+  height: 4rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  object-fit: cover;
+  background: var(--soft);
+}
+
+.student-card-photo:hover {
+  border-color: var(--accent);
+}
+
 table.data {
   width: 100%;
   border-collapse: collapse;
@@ -760,6 +840,73 @@ table.data td.num,
 table.data th.num {
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+/* The admin tables carry controls in the last column. On a phone a table wide
+   enough for every column would hide those controls behind a sideways scroll,
+   so each row becomes a card: the row heading is the title and the cells keep
+   their column name instead of a header above them. */
+@media (max-width: 39.99rem) {
+  table.data-cards,
+  table.data-cards tbody {
+    display: block;
+  }
+
+  table.data-cards thead {
+    display: none;
+  }
+
+  table.data-cards tr {
+    display: block;
+    padding: 0.85rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  table.data-cards tr:first-child {
+    padding-top: 0;
+  }
+
+  table.data-cards tr:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  table.data-cards th,
+  table.data-cards td {
+    border: 0;
+    padding: 0;
+  }
+
+  table.data-cards th[scope="row"] {
+    margin-bottom: 0.4rem;
+    color: var(--ink);
+    font-size: 0.95rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  table.data-cards td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.15rem 0;
+  }
+
+  table.data-cards td::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: 0.76rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+
+  /* The action has no column name: the button says what it does. */
+  table.data-cards td:not([data-label]) {
+    justify-content: flex-end;
+    padding-top: 0.5rem;
+  }
 }
 
 .details {

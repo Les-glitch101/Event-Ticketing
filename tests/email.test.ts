@@ -16,10 +16,12 @@ describe("sendEmail attachments", () => {
     let body: {
       attachments?: { content: string; filename: string; type: string; disposition: string }[];
     } = {};
+    let signal: AbortSignal | null | undefined;
     vi.stubGlobal(
       "fetch",
       vi.fn(async (_url: string, init?: RequestInit) => {
         body = JSON.parse(String(init?.body));
+        signal = init?.signal as AbortSignal | null | undefined;
         return new Response(null, { status: 202 });
       }),
     );
@@ -35,6 +37,7 @@ describe("sendEmail attachments", () => {
     });
 
     expect(result).toEqual({ delivered: true, preview: false });
+    expect(signal).toBeInstanceOf(AbortSignal);
     expect(body.attachments).toHaveLength(1);
     expect(body.attachments?.[0]).toMatchObject({
       filename: "event.ics",

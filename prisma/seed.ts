@@ -7,6 +7,9 @@ const prisma = new PrismaClient();
 // the README lists the accounts and this value for the marker.
 const SEED_PASSWORD = "Password123!";
 const PASSWORD_COST = 12;
+// A public placeholder, so the seeded queue demonstrates the card preview
+// without putting a real student card in the repository.
+const SEEDED_CARD_IMAGE = "/student-card-placeholder.png";
 
 async function main() {
   // Cleared in dependency order so the script can be run more than once.
@@ -52,6 +55,9 @@ async function main() {
     },
   });
 
+  // Thandi is the already-approved student used by the manual booking checks.
+  // Karabo has submitted a card and confirmed a student email, so the approval
+  // queue has something real in it after a reset.
   const thandi = await prisma.user.create({
     data: {
       name: "Thandi Mokoena",
@@ -59,6 +65,12 @@ async function main() {
       passwordHash,
       emailVerifiedAt: new Date(),
       role: "attendee",
+      studentEmail: "thandi@ctutraining.co.za",
+      // No card: an approved review deletes it, so the seed matches the rule.
+      studentVerificationStatus: "verified",
+      studentSubmittedAt: new Date("2026-11-02T09:00:00Z"),
+      studentEmailVerifiedAt: new Date("2026-11-02T09:02:00Z"),
+      studentVerifiedAt: new Date("2026-11-02T10:00:00Z"),
     },
   });
 
@@ -69,6 +81,11 @@ async function main() {
       passwordHash,
       emailVerifiedAt: new Date(),
       role: "attendee",
+      studentEmail: "karabo@ctutraining.co.za",
+      studentCardImage: SEEDED_CARD_IMAGE,
+      studentVerificationStatus: "pending",
+      studentSubmittedAt: new Date("2026-11-03T09:00:00Z"),
+      studentEmailVerifiedAt: new Date("2026-11-03T09:03:00Z"),
     },
   });
 
@@ -120,7 +137,13 @@ async function main() {
   });
 
   const student = await prisma.ticketType.create({
-    data: { eventId: jazz.id, name: "Student", priceCents: 8000, quantity: 40 },
+    data: {
+      eventId: jazz.id,
+      name: "Student",
+      priceCents: 8000,
+      quantity: 40,
+      requiresStudentVerification: true,
+    },
   });
 
   const player = await prisma.ticketType.create({

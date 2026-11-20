@@ -20,6 +20,17 @@ export function formatWhen(date: Date) {
   }).format(date);
 }
 
+// A date-only form used for records such as an approval. It stays on
+// Johannesburg time rather than whatever time zone the server happens to use.
+export function formatDate(date: Date) {
+  return new Intl.DateTimeFormat("en-ZA", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Africa/Johannesburg",
+  }).format(date);
+}
+
 // "2026-11-21T19:00" typed into a datetime-local field means seven in the
 // evening in Johannesburg, whatever time zone the server happens to be in.
 export function parseSastDateTime(value: string): Date | null {

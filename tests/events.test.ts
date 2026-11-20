@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   addTicketType,
   findOwnedEvent,
+  RuleError,
   listMyEvents,
   publishBlockers,
   publishEvent,
@@ -138,6 +139,44 @@ describe("capacity rule (BR-02)", () => {
         capacity: 10,
       }),
     ).rejects.toThrow(/15 seats are already allocated to ticket types/);
+  });
+
+  it("cannot over-allocate when a capacity change and a quantity change land together", async () => {
+    const organiser = await makeUser("organiser");
+    const event = await makeEvent(organiser, { capacity: 10 });
+    await makeType(event.id, { name: "Standard", quantity: 4 });
+    const student = await makeType(event.id, { name: "Student", quantity: 4 });
+
+    // Each change is valid against the seats as they were: 8 allocated fits in
+    // the old 10, and 4 + 6 fits too. Together they would allocate 10 seats on
+    // an 8-seat event, so whichever runs second has to refuse.
+    const results = await Promise.allSettled([
+      updateEvent(organiser, event.id, {
+        title: event.title,
+        venue: event.venue,
+        description: null,
+        startsAt: event.startsAt,
+        endsAt: event.endsAt,
+        capacity: 8,
+      }),
+      updateTicketType(organiser, event.id, student.id, {
+        name: student.name,
+        priceCents: student.priceCents,
+        quantity: 6,
+      }),
+    ]);
+
+    for (const result of results) {
+      if (result.status === "rejected") {
+        expect(result.reason).toBeInstanceOf(RuleError);
+      }
+    }
+    expect(results.some((result) => result.status === "fulfilled")).toBe(true);
+
+    const types = await listTypes(event.id);
+    const allocated = types.reduce((total, type) => total + type.quantity, 0);
+    const after = await findOwnedEvent(organiser, event.id);
+    expect(allocated).toBeLessThanOrEqual(after!.capacity);
   });
 
   it("refuses to remove a type that has tickets against it, cancelled ones included", async () => {

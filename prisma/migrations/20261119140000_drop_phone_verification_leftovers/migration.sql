@@ -1,0 +1,11 @@
+-- 20261114173548_phone_verification created a "phone_verifications" table and a
+-- "users"."phoneVerifiedAt" column for a design that was dropped before the
+-- schema ever declared them, so no query reads or writes either.
+--
+-- The table is already gone from practice: 20261116213000_email_verification
+-- dropped it, and the rebuild in 20261117160000_student_email_verification
+-- recreated "users" from the schema, which has no phoneVerifiedAt. Both are
+-- therefore absent from any database that applies these migrations in order, and
+-- SQLite has no DROP COLUMN IF EXISTS, so an ALTER here would break a fresh
+-- deploy. The drop stays explicit for a database restored from before it.
+DROP TABLE IF EXISTS "phone_verifications";

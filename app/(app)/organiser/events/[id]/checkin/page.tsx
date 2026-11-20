@@ -59,6 +59,16 @@ export default async function CheckInPage({ params }: PageProps) {
         {used} of {issued} tickets checked in
       </p>
 
+      {event.status === "published" ? (
+        <p className="hint">
+          No signal at the door?{" "}
+          <Link href={`/organiser/events/${event.id}/door`}>
+            Open the offline door
+          </Link>{" "}
+          once while connected and it keeps working without a network.
+        </p>
+      ) : null}
+
       {event.status !== "published" ? (
         <section className="panel">
           <h2>Not open yet</h2>

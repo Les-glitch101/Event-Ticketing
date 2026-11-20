@@ -1,8 +1,17 @@
+import {
+  codeVariants,
+  decideCheckin,
+  normaliseCode,
+  type DoorTicket,
+} from "@/lib/checkin-decision";
 import type { ScanOutcome, ScanResult } from "@/lib/checkin-types";
 import { formatWhen } from "@/lib/datetime";
 import { findOwnedEvent, RuleError } from "@/lib/events";
 import { prisma } from "@/lib/prisma";
+import { takeRateLimit } from "@/lib/rate-limit";
 import type { SessionUser } from "@/lib/session";
+
+export { normaliseCode };
 
 const HOUR = 60 * 60 * 1000;
 
@@ -11,6 +20,14 @@ const HOUR = 60 * 60 * 1000;
 // so a ticket cannot be burnt days early.
 export const CHECKIN_OPENS_BEFORE_HOURS = 2;
 export const CHECKIN_CLOSES_AFTER_HOURS = 3;
+
+// A volunteer works a ticket every few seconds, so sixty scans a minute leaves
+// any real door untouched. It is per organiser and per event, and refusals and
+// unknown codes count too: the risk is a scripted client flooding check_ins,
+// not someone guessing a 128-bit code. The limit lives with the scan rule so
+// every caller, including the form and the camera, goes through it.
+export const SCAN_RATE_LIMIT = 60;
+export const SCAN_RATE_WINDOW_MS = 60 * 1000;
 
 export function checkinWindow(startsAt: Date, endsAt: Date) {
   return {
@@ -21,18 +38,6 @@ export function checkinWindow(startsAt: Date, endsAt: Date) {
       endsAt.getTime() + CHECKIN_CLOSES_AFTER_HOURS * HOUR,
     ),
   };
-}
-
-// US-15: dashes, case and stray spaces are presentation, not information. The
-// stored code keeps its dashes, so both the bare and the dashed form are looked
-// up, which also covers the older codes in the seed data that have no dashes.
-export function normaliseCode(raw: string) {
-  return raw.toUpperCase().replace(/[^0-9A-Z]/g, "");
-}
-
-function codeVariants(normalised: string) {
-  const dashed = normalised.match(/.{1,4}/g)?.join("-") ?? normalised;
-  return Array.from(new Set([normalised, dashed]));
 }
 
 const TICKET_FIELDS = {
@@ -59,11 +64,18 @@ type ScannedTicket = {
   event: { title: string };
 };
 
-function summary(ticket: ScannedTicket) {
+// The database row in the shape the shared decision takes, so the online scan
+// and the offline door answer from the same fields.
+function doorTicket(ticket: ScannedTicket): DoorTicket {
   return {
     code: ticket.code,
+    status: ticket.status,
+    eventId: ticket.eventId,
+    eventTitle: ticket.event.title,
     attendeeName: ticket.attendee.name,
     typeName: ticket.ticketType.name,
+    checkedInAt: ticket.checkedInAt,
+    checkedInByName: ticket.checkedInBy?.name ?? null,
   };
 }
 
@@ -80,20 +92,9 @@ function logAttempt(
   });
 }
 
-function alreadyUsed(ticket: ScannedTicket): ScanResult {
-  const when = ticket.checkedInAt ? formatWhen(ticket.checkedInAt) : "earlier";
-  const who = ticket.checkedInBy?.name ?? "someone";
-  return {
-    result: "already_used",
-    message: `Already used at ${when} by ${who}. The ticket was not changed.`,
-    ticket: summary(ticket),
-  };
-}
-
-// US-16, US-17, US-18 and BR-07. The move from valid to used is one conditional
-// update: two volunteers scanning the same code at once produce exactly one
-// accepted scan, because only the first update matches a ticket that is still
-// valid. Nothing else about the ticket is touched by a refusal.
+// US-16, US-17, US-18 and BR-07. The decision lives in lib/checkin-decision.ts,
+// shared with the offline door; this function adds the database side: the
+// conditional update that makes admission single-use and the check_ins row.
 export async function scanTicket(
   user: SessionUser,
   eventId: string,
@@ -109,6 +110,17 @@ export async function scanTicket(
       event.status === "cancelled"
         ? "This event was cancelled, so there is no door to work."
         : "Publish the event before opening the door.",
+    );
+  }
+
+  const limit = takeRateLimit(
+    `scan:${user.id}:${event.id}`,
+    SCAN_RATE_LIMIT,
+    SCAN_RATE_WINDOW_MS,
+  );
+  if (!limit.allowed) {
+    throw new RuleError(
+      `Too many scans in a row. Wait ${limit.retryAfterSeconds} seconds before scanning again.`,
     );
   }
 
@@ -134,37 +146,17 @@ export async function scanTicket(
 
   const now = new Date();
   const { opensAt, closesAt } = checkinWindow(event.startsAt, event.endsAt);
+  const decision = decideCheckin({
+    ticket: doorTicket(ticket),
+    eventId: event.id,
+    opensAt,
+    closesAt,
+    now,
+  });
 
-  if (ticket.eventId !== event.id) {
-    await logAttempt(ticket.id, user.id, "wrong_event", now);
-    return {
-      result: "wrong_event",
-      message: `This ticket is for ${ticket.event.title}, not this event.`,
-      ticket: summary(ticket),
-    };
-  }
-
-  if (ticket.status === "cancelled") {
-    await logAttempt(ticket.id, user.id, "cancelled", now);
-    return {
-      result: "cancelled",
-      message: "This ticket was cancelled, so it is not valid.",
-      ticket: summary(ticket),
-    };
-  }
-
-  if (now < opensAt || now > closesAt) {
-    await logAttempt(ticket.id, user.id, "outside_window", now);
-    return {
-      result: "outside_window",
-      message: `Scanning is closed for this event. It opens at ${formatWhen(opensAt)} and closes at ${formatWhen(closesAt)}.`,
-      ticket: summary(ticket),
-    };
-  }
-
-  if (ticket.status === "used") {
-    await logAttempt(ticket.id, user.id, "already_used", now);
-    return alreadyUsed(ticket);
+  if (decision.result !== "accepted") {
+    await logAttempt(ticket.id, user.id, decision.result, now);
+    return decision;
   }
 
   const claimed = await prisma.ticket.updateMany({
@@ -179,25 +171,21 @@ export async function scanTicket(
       select: TICKET_FIELDS,
     })) as ScannedTicket | null;
 
-    if (fresh?.status === "cancelled") {
-      await logAttempt(ticket.id, user.id, "cancelled", now);
-      return {
-        result: "cancelled",
-        message: "This ticket was cancelled, so it is not valid.",
-        ticket: summary(fresh),
-      };
-    }
-
-    await logAttempt(ticket.id, user.id, "already_used", now);
-    return alreadyUsed(fresh ?? ticket);
+    const raced = doorTicket(fresh ?? ticket);
+    const refused = decideCheckin({
+      ticket:
+        raced.status === "cancelled" ? raced : { ...raced, status: "used" },
+      eventId: event.id,
+      opensAt,
+      closesAt,
+      now,
+    });
+    await logAttempt(ticket.id, user.id, refused.result, now);
+    return refused;
   }
 
   await logAttempt(ticket.id, user.id, "accepted", now);
-  return {
-    result: "accepted",
-    message: `Admitted: ${ticket.attendee.name}, ${ticket.ticketType.name}, ${ticket.code}.`,
-    ticket: summary(ticket),
-  };
+  return decision;
 }
 
 // For the page header. Cancelled tickets are left out because they are not

@@ -12,6 +12,7 @@ import {
 import { cancelMyTicket } from "@/lib/cancellation";
 import type { BookingState } from "@/lib/booking-types";
 import { RuleError } from "@/lib/events";
+import { takeRateLimit } from "@/lib/rate-limit";
 import { emailTicketsByIds } from "@/lib/ticket-email";
 import { bookingSchema, fieldErrorsFrom } from "@/lib/validation";
 
@@ -128,16 +129,37 @@ export async function releaseReservationAction(formData: FormData) {
 }
 
 // Resending is scoped by attendee inside the query, exactly like reading a
-// ticket, so posting someone else's id finds nothing to send.
+// ticket, so posting someone else's id finds nothing to send. The query also
+// keeps cancelled and used tickets out. A short per-user window stops the button
+// from being used as a mail relay while still allowing a genuine retry.
+const RESEND_LIMIT = 5;
+const RESEND_WINDOW_MS = 10 * 60 * 1000;
+
 export async function resendTicketEmailAction(formData: FormData) {
   const user = await requireAttendee();
   const ticketId = String(formData.get("ticketId") ?? "");
+
+  const limit = takeRateLimit(
+    `ticket-resend:${user.id}`,
+    RESEND_LIMIT,
+    RESEND_WINDOW_MS,
+  );
+  if (!limit.allowed) {
+    const minutes = Math.max(1, Math.ceil(limit.retryAfterSeconds / 60));
+    const message = `Too many ticket emails. Try again in about ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`;
+    redirect(`/tickets?problem=${encodeURIComponent(message)}`);
+  }
 
   let resent: "sent" | "preview";
   try {
     const result = await emailTicketsByIds(user.id, [ticketId]);
     resent = result.delivered ? "sent" : "preview";
   } catch (error) {
+    // A cancelled or used ticket is a rule refusal the attendee can understand,
+    // not a delivery failure, so it comes back with its own wording.
+    if (error instanceof RuleError) {
+      redirect(`/tickets?problem=${encodeURIComponent(error.message)}`);
+    }
     console.error(
       "Ticket resend failed:",
       error instanceof Error ? error.message : error,

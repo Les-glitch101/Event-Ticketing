@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { decideCheckin, type DoorTicket } from "@/lib/checkin-decision";
 import {
   checkinStats,
   checkinWindow,
   normaliseCode,
+  SCAN_RATE_LIMIT,
   scanTicket,
 } from "@/lib/checkin";
 
@@ -227,6 +229,38 @@ describe("check-in (US-15 to US-19)", () => {
   });
 });
 
+describe("scan flood limit", () => {
+  it("caps one organiser on one event without touching another door", async () => {
+    const door = await openDoor();
+    const otherEvent = await makeEvent(door.organiser, {
+      status: "published",
+      startsAt: new Date(Date.now() - HOUR),
+      endsAt: new Date(Date.now() + HOUR),
+    });
+    const otherType = await makeType(otherEvent.id, { quantity: 5 });
+    const otherTicket = await makeTicket({
+      eventId: otherEvent.id,
+      ticketTypeId: otherType.id,
+      attendeeId: door.attendee.id,
+    });
+
+    // The first scan admits the ticket; the rest are refusals. Both kinds use
+    // the budget, which is what stops a loop of failing scans.
+    for (let scan = 0; scan < SCAN_RATE_LIMIT; scan += 1) {
+      await scanTicket(door.organiser, door.event.id, door.ticket.code);
+    }
+
+    await expect(
+      scanTicket(door.organiser, door.event.id, door.ticket.code),
+    ).rejects.toThrow(/Too many scans/);
+
+    // The budget is per event, so the second door still works.
+    await expect(
+      scanTicket(door.organiser, otherEvent.id, otherTicket.code),
+    ).resolves.toMatchObject({ result: "accepted" });
+  });
+});
+
 describe("scan window (US-19)", () => {
   it("opens two hours before the start and closes three hours after the end", () => {
     const startsAt = new Date("2027-03-04T18:00:00.000Z");
@@ -410,5 +444,77 @@ describe("simultaneous scans", () => {
         (entry) => Math.abs(entry.scannedAt.getTime() - after!.checkedInAt!.getTime()) < 5_000,
       ),
     ).toBe(true);
+  });
+});
+
+// The same decision the offline door runs on the phone. It needs no database,
+// so these are the pure cases plus the words a volunteer reads.
+describe("offline door decision", () => {
+  const opensAt = new Date("2026-11-21T15:00:00Z");
+  const closesAt = new Date("2026-11-22T02:00:00Z");
+  const inWindow = new Date("2026-11-21T18:00:00Z");
+
+  function ticket(overrides: Partial<DoorTicket> = {}): DoorTicket {
+    return {
+      code: "ABCD-EFGH-JKLM-NPQR",
+      status: "valid",
+      eventId: "event-1",
+      eventTitle: "Jazz Night",
+      attendeeName: "Thandi Mokoena",
+      typeName: "Standard",
+      checkedInAt: null,
+      checkedInByName: null,
+      ...overrides,
+    };
+  }
+
+  function decide(overrides: Partial<DoorTicket> = {}, now = inWindow) {
+    return decideCheckin({
+      ticket: ticket(overrides),
+      eventId: "event-1",
+      opensAt,
+      closesAt,
+      now,
+    });
+  }
+
+  it("admits a valid ticket inside the window", () => {
+    const result = decide();
+
+    expect(result.result).toBe("accepted");
+    expect(result.message).toContain("Admitted: Thandi Mokoena, Standard");
+  });
+
+  it("refuses a second scan with the time and the name already recorded", () => {
+    const result = decide({
+      status: "used",
+      checkedInAt: new Date("2026-11-21T17:40:00Z"),
+      checkedInByName: "Sipho Dlamini",
+    });
+
+    expect(result.result).toBe("already_used");
+    expect(result.message).toContain("by Sipho Dlamini");
+    expect(result.message).toContain("The ticket was not changed.");
+  });
+
+  it("refuses a scan before the door opens", () => {
+    const result = decide({}, new Date("2026-11-21T14:00:00Z"));
+
+    expect(result.result).toBe("outside_window");
+    expect(result.message).toContain("Scanning is closed for this event.");
+  });
+
+  it("refuses a cancelled ticket", () => {
+    const result = decide({ status: "cancelled" });
+
+    expect(result.result).toBe("cancelled");
+    expect(result.message).toContain("cancelled");
+  });
+
+  it("names the event a ticket belongs to", () => {
+    const result = decide({ eventId: "event-2", eventTitle: "Campus Cup" });
+
+    expect(result.result).toBe("wrong_event");
+    expect(result.message).toContain("Campus Cup");
   });
 });

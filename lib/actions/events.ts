@@ -152,6 +152,8 @@ function readTicketTypeForm(formData: FormData) {
     name: String(formData.get("name") ?? ""),
     price: String(formData.get("price") ?? ""),
     quantity: String(formData.get("quantity") ?? ""),
+    requiresStudentVerification:
+      formData.get("requiresStudentVerification") === "on",
   };
 }
 
@@ -173,6 +175,7 @@ export async function addTicketTypeAction(
       name: parsed.data.name,
       priceCents: parsed.data.price,
       quantity: parsed.data.quantity,
+      requiresStudentVerification: parsed.data.requiresStudentVerification,
     });
   } catch (error) {
     if (error instanceof RuleError) {
@@ -204,6 +207,7 @@ export async function updateTicketTypeAction(
       name: parsed.data.name,
       priceCents: parsed.data.price,
       quantity: parsed.data.quantity,
+      requiresStudentVerification: parsed.data.requiresStudentVerification,
     });
   } catch (error) {
     if (error instanceof RuleError) {

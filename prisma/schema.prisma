@@ -1,7 +1,8 @@
 // Event Ticketing with QR Check-in
-// Five tables, matching the database design in the project plan.
-// SQLite has no enum type, so the allowed values for role, status and result
-// are enforced in application code and documented in the README.
+// Eleven tables: the five from the original plan plus discounts, payments,
+// refunds and the three one-time-code tables added later. SQLite has no enum
+// type, so the allowed values for role, status and result are enforced in
+// application code and documented in the README.
 
 generator client {
   provider = "prisma-client-js"
@@ -21,16 +22,35 @@ model User {
   passwordHash    String
   role            String    @default("attendee")
   isActive        Boolean   @default(true)
+  // Bumped whenever the password changes, so a cookie signed before the reset
+  // stops matching the account on its next request.
+  sessionEpoch    Int       @default(0)
+  // Student tickets need a card photo, a confirmed student email, and then an
+  // admin's approval. unverified | email_pending | pending | verified | rejected
+  studentEmail              String?   @unique
+  studentCardImage          String?
+  studentVerificationStatus String    @default("unverified")
+  studentSubmittedAt        DateTime?
+  studentEmailVerifiedAt    DateTime?
+  studentVerifiedAt         DateTime?
+  studentRejectionReason    String?
+  studentReviewedById       String?
+  studentReviewedAt         DateTime?
   createdAt       DateTime  @default(now())
 
   organisedEvents   Event[]            @relation("EventOrganiser")
   tickets           Ticket[]           @relation("TicketAttendee")
   scannedTickets    Ticket[]           @relation("TicketCheckedInBy")
   checkIns          CheckIn[]
-  emailVerification EmailVerification?
-  passwordReset     PasswordReset?
-  payments          Payment[]          @relation("PaymentAttendee")
+  emailVerification       EmailVerification?
+  studentEmailVerification StudentEmailVerification?
+  passwordReset           PasswordReset?
+  phoneChange             PhoneChange?
+  payments                Payment[]          @relation("PaymentAttendee")
+  studentReviewedBy       User?              @relation("StudentReviewer", fields: [studentReviewedById], references: [id], onDelete: SetNull)
+  studentReviews          User[]             @relation("StudentReviewer")
 
+  @@index([studentReviewedById])
   @@map("users")
 }
 
@@ -52,6 +72,23 @@ model EmailVerification {
   @@map("email_verifications")
 }
 
+// The code that proves the attendee controls the student email they submitted.
+// One live code per account, replaced whenever the card is submitted again.
+model StudentEmailVerification {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  email       String
+  codeHash    String
+  previewCode String?
+  attempts    Int      @default(0)
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("student_email_verifications")
+}
+
 // A reset code goes to the account's email address. One live code per account,
 // replaced whenever a new one is asked for.
 model PasswordReset {
@@ -66,6 +103,24 @@ model PasswordReset {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("password_resets")
+}
+
+// A contact-number change is only applied once a code sent to the account email
+// is confirmed. One pending change per account; asking again replaces the
+// number and the code, so an older email stops working.
+model PhoneChange {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  phone       String
+  codeHash    String
+  previewCode String?
+  attempts    Int      @default(0)
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("phone_changes")
 }
 
 model Event {
@@ -97,6 +152,10 @@ model TicketType {
   name       String
   priceCents Int
   quantity   Int
+  // A student-priced type is refused until the buyer's student card and
+  // student email have been approved. The flag is set per type, not guessed
+  // from its name.
+  requiresStudentVerification Boolean @default(false)
 
   event    Event     @relation(fields: [eventId], references: [id], onDelete: Restrict)
   tickets  Ticket[]

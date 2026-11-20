@@ -17,10 +17,20 @@ function requireAdmin(user: SessionUser) {
   }
 }
 
-export async function listUsers(user: SessionUser) {
+// One page of the admin tables at a time; the page size is shared so the two
+// lists agree about how long a page is.
+export const ADMIN_PAGE_SIZE = 10;
+
+function pageIndex(page: number) {
+  return Number.isInteger(page) && page >= 0 ? page : 0;
+}
+
+export async function listUsers(user: SessionUser, page = 0) {
   requireAdmin(user);
   return prisma.user.findMany({
     orderBy: [{ role: "asc" }, { name: "asc" }],
+    skip: pageIndex(page) * ADMIN_PAGE_SIZE,
+    take: ADMIN_PAGE_SIZE,
     select: {
       id: true,
       name: true,
@@ -30,6 +40,11 @@ export async function listUsers(user: SessionUser) {
       createdAt: true,
     },
   });
+}
+
+export async function countUsers(user: SessionUser) {
+  requireAdmin(user);
+  return prisma.user.count();
 }
 
 export async function setUserRole(
@@ -84,10 +99,14 @@ export async function setUserActive(
   return target.id;
 }
 
-export async function listAllEvents(user: SessionUser) {
+// The sold figure is counted in the database. Loading every ticket to count it
+// in JavaScript made the page grow with total sales rather than with events.
+export async function listAllEvents(user: SessionUser, page = 0) {
   requireAdmin(user);
   return prisma.event.findMany({
     orderBy: [{ startsAt: "desc" }],
+    skip: pageIndex(page) * ADMIN_PAGE_SIZE,
+    take: ADMIN_PAGE_SIZE,
     select: {
       id: true,
       title: true,
@@ -97,9 +116,16 @@ export async function listAllEvents(user: SessionUser) {
       status: true,
       capacity: true,
       organiser: { select: { name: true, email: true } },
-      tickets: { select: { status: true } },
+      _count: {
+        select: { tickets: { where: { status: { in: ["valid", "used"] } } } },
+      },
     },
   });
+}
+
+export async function countEvents(user: SessionUser) {
+  requireAdmin(user);
+  return prisma.event.count();
 }
 
 // US-23: an admin reaches every event, not only their own, but cancelling does

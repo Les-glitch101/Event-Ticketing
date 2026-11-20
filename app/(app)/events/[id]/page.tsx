@@ -8,6 +8,7 @@ import { activeHoldsByType, MAX_TICKETS_PER_BOOKING } from "@/lib/booking";
 import { formatRand, formatWhen } from "@/lib/datetime";
 import { findPublicEvent, soldByType } from "@/lib/events";
 import { getCurrentUser } from "@/lib/session";
+import { getStudentVerification } from "@/lib/student-verification";
 
 export const dynamic = "force-dynamic";
 
@@ -50,6 +51,8 @@ export default async function EventPage({ params, searchParams }: PageProps) {
     activeHoldsByType(event.id),
     getCurrentUser(),
   ]);
+  const studentVerification =
+    user?.role === "attendee" ? await getStudentVerification(user.id) : null;
   const soldTotal = [...sold.values()].reduce(
     (total, count) => total + count,
     0,
@@ -64,6 +67,7 @@ export default async function EventPage({ params, searchParams }: PageProps) {
     id: type.id,
     name: type.name,
     priceCents: type.priceCents,
+    requiresStudentVerification: type.requiresStudentVerification,
     left: Math.max(
       type.quantity - (sold.get(type.id) ?? 0) - (held.get(type.id) ?? 0),
       0,
@@ -170,6 +174,9 @@ export default async function EventPage({ params, searchParams }: PageProps) {
             eventId={event.id}
             types={types}
             max={MAX_TICKETS_PER_BOOKING}
+            studentVerified={
+              studentVerification?.studentVerificationStatus === "verified"
+            }
           />
         ) : user ? (
           <p className="hint">

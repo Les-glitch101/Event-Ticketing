@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState } from "react";
 
 import type { BookingState } from "@/lib/booking-types";
@@ -9,6 +10,7 @@ type Option = {
   id: string;
   name: string;
   priceCents: number;
+  requiresStudentVerification: boolean;
   left: number;
 };
 
@@ -17,9 +19,16 @@ type Props = {
   eventId: string;
   types: Option[];
   max: number;
+  studentVerified: boolean;
 };
 
-export function BookTicketForm({ action, eventId, types, max }: Props) {
+export function BookTicketForm({
+  action,
+  eventId,
+  types,
+  max,
+  studentVerified,
+}: Props) {
   const [state, formAction, pending] = useActionState(action, {});
   const available = types.filter((type) => type.left > 0);
   const [selectedId, setSelectedId] = useState(
@@ -38,6 +47,9 @@ export function BookTicketForm({ action, eventId, types, max }: Props) {
   // seats if that is all Student has.
   const limit = Math.min(max, Math.max(selected?.left ?? 1, 1));
   const value = Math.min(quantity, limit);
+  const needsStudentVerification = Boolean(
+    selected?.requiresStudentVerification && !studentVerified,
+  );
 
   function changeType(id: string) {
     setSelectedId(id);
@@ -104,6 +116,24 @@ export function BookTicketForm({ action, eventId, types, max }: Props) {
         </div>
       </div>
 
+      {selected?.requiresStudentVerification ? (
+        <p
+          className={needsStudentVerification ? "field-error" : "hint"}
+          role={needsStudentVerification ? "alert" : undefined}
+        >
+          {needsStudentVerification ? (
+            <>
+              A Student ticket needs a student card and a confirmed student
+              email approved by an admin.{" "}
+              <Link href="/profile">Complete verification in Profile</Link>{" "}
+              before booking.
+            </>
+          ) : (
+            "Your student verification is approved for this ticket."
+          )}
+        </p>
+      ) : null}
+
       <div className="field">
         <label htmlFor="discountCode">Discount code</label>
         <input
@@ -125,7 +155,11 @@ export function BookTicketForm({ action, eventId, types, max }: Props) {
       </div>
 
       <div>
-        <button className="btn" type="submit" disabled={pending}>
+        <button
+          className="btn"
+          type="submit"
+          disabled={pending || needsStudentVerification}
+        >
           {pending ? "Reserving seats..." : "Continue to payment"}
         </button>
         <p className="hint">

@@ -96,6 +96,24 @@ describe("calendar invite", () => {
 });
 
 describe("ticket email", () => {
+  it("escapes attendee and event text in the HTML body", () => {
+    const unsafe = {
+      ...ticket,
+      event: {
+        ...ticket.event,
+        title: 'Jazz <script>alert("x")</script>',
+        venue: "The Lab & Bar",
+      },
+    };
+    const built = buildTicketEmail("<b>Thandi</b>", [unsafe]);
+
+    expect(built.html).not.toContain('<script>alert("x")</script>');
+    expect(built.html).not.toContain("<b>Thandi</b>");
+    expect(built.html).toContain("Jazz &lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;");
+    expect(built.html).toContain("The Lab &amp; Bar");
+    expect(built.html).toContain("Hi &lt;b&gt;Thandi&lt;/b&gt;");
+  });
+
   it("uses the paid total and attaches one PDF per ticket plus an invite", () => {
     const built = buildTicketEmail("Thandi Mokoena", [ticket, second]);
 

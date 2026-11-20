@@ -111,9 +111,11 @@ export default async function OrganiserPage() {
               : "A draft stays invisible to attendees. Only your own events appear here, enforced in the queries rather than hidden on the page."}
           </p>
         </div>
-        <Link className="btn" href="/organiser/events/new">
-          New event
-        </Link>
+        <div className="actions">
+          <Link className="btn" href="/organiser/events/new">
+            New event
+          </Link>
+        </div>
       </div>
 
       {events.length === 0 ? (

@@ -59,6 +59,16 @@ export async function resetWaitSeconds(userId: string) {
   return Math.max(0, Math.min(RESEND_SECONDS, RESEND_SECONDS - elapsed));
 }
 
+// The password and the session version change together, so every cookie signed
+// before the reset stops being accepted on its next request. This is the whole
+// point of a reset when the old password may be in someone else's hands.
+export async function applyNewPassword(userId: string, passwordHash: string) {
+  await prisma.user.update({
+    where: { id: userId },
+    data: { passwordHash, sessionEpoch: { increment: 1 } },
+  });
+}
+
 export type ResetVerifyResult = { ok: true } | { ok: false; error: string };
 
 // The generic wording is deliberate: the form should not reveal whether the
@@ -76,10 +86,24 @@ export async function verifyResetCode(
 
   const matches = await bcrypt.compare(code, record.codeHash);
   if (!matches) {
-    await prisma.passwordReset.update({
-      where: { userId },
+    // Atomic and bounded: parallel wrong guesses cannot overwrite one another
+    // and cannot take the stored count past the cap.
+    await prisma.passwordReset.updateMany({
+      where: { userId, attempts: { lt: MAX_ATTEMPTS } },
       data: { attempts: { increment: 1 } },
     });
+    return { ok: false, error: GENERIC_CODE_ERROR };
+  }
+
+  // The code is spent here, with the same conditional delete the other two
+  // flows use. Two correct submissions arriving together therefore cannot both
+  // pass: the second delete matches nothing and gets the generic refusal rather
+  // than a Prisma P2025 from deleting a row that is already gone. Comparing the
+  // hash also stops an older request deleting a newly issued code.
+  const claimed = await prisma.passwordReset.deleteMany({
+    where: { userId, codeHash: record.codeHash },
+  });
+  if (claimed.count === 0) {
     return { ok: false, error: GENERIC_CODE_ERROR };
   }
 

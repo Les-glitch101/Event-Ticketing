@@ -100,6 +100,19 @@ export const eventSchema = z.object({
     .max(1000, "The brief caps an event at 1000 seats."),
 });
 
+// The student email is checked for shape here and then proven by a one-time
+// code. The example is an institution address, but the OTP is what makes the
+// address belong to the person submitting it.
+export const studentEmailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(200, "That student email address is too long.")
+  .regex(
+    EMAIL,
+    "Enter a student email address, for example lesiamo@ctutraining.co.za.",
+  );
+
 // US-05. The price arrives as rand because that is what an organiser types, and
 // is converted to whole cents here so money is never a float. The pattern is
 // checked before the multiplication rather than after rounding.
@@ -131,6 +144,7 @@ export const ticketTypeSchema = z.object({
     .int("Use a whole number of seats.")
     .min(1, "Set aside at least one seat.")
     .max(1000, "The brief caps an event at 1000 seats."),
+  requiresStudentVerification: z.boolean().default(false),
 });
 
 // Discount codes are compared in uppercase, so the same code typed in lower

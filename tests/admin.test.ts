@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import {
+  ADMIN_PAGE_SIZE,
   cancelEventAsAdmin,
+  countEvents,
+  countUsers,
   listAllEvents,
   listUsers,
   setUserActive,
@@ -211,5 +214,63 @@ describe("listings", () => {
 
     const events = await listAllEvents(admin);
     expect(events.map((event) => event.title).sort()).toEqual(["One", "Two"]);
+  });
+
+  it("counts sold seats in the query and leaves cancelled tickets out", async () => {
+    const admin = await makeUser("admin");
+    const organiser = await makeUser("organiser");
+    const attendee = await makeUser("attendee");
+    const event = await makeEvent(organiser, { status: "published" });
+    const type = await makeType(event.id, { quantity: 10 });
+
+    await makeTicket({ eventId: event.id, ticketTypeId: type.id, attendeeId: attendee.id });
+    await makeTicket({
+      eventId: event.id,
+      ticketTypeId: type.id,
+      attendeeId: attendee.id,
+      status: "used",
+    });
+    await makeTicket({
+      eventId: event.id,
+      ticketTypeId: type.id,
+      attendeeId: attendee.id,
+      status: "cancelled",
+    });
+
+    const [row] = await listAllEvents(admin);
+    expect(row._count.tickets).toBe(2);
+    // The ticket rows themselves are not part of the listing any more.
+    expect("tickets" in row).toBe(false);
+  });
+
+  it("pages both tables instead of returning everything", async () => {
+    const admin = await makeUser("admin");
+    const organiser = await makeUser("organiser");
+
+    // Eleven more accounts, so the second page has three of thirteen.
+    await prisma.user.createMany({
+      data: Array.from({ length: ADMIN_PAGE_SIZE + 1 }, (_, index) => ({
+        name: `Person ${String(index).padStart(2, "0")}`,
+        email: `person${index}@test.local`,
+        passwordHash: "not-a-real-hash",
+      })),
+    });
+    for (let index = 0; index <= ADMIN_PAGE_SIZE; index += 1) {
+      await makeEvent(organiser, { title: `Event ${String(index).padStart(2, "0")}` });
+    }
+
+    expect(await countUsers(admin)).toBe(ADMIN_PAGE_SIZE + 3);
+    expect(await listUsers(admin, 0)).toHaveLength(ADMIN_PAGE_SIZE);
+    expect(await listUsers(admin, 1)).toHaveLength(3);
+    // A page past the end is empty rather than an error; the page itself falls
+    // back to the last page.
+    expect(await listUsers(admin, 5)).toHaveLength(0);
+
+    expect(await countEvents(admin)).toBe(ADMIN_PAGE_SIZE + 1);
+    const first = await listAllEvents(admin, 0);
+    const second = await listAllEvents(admin, 1);
+    expect(first).toHaveLength(ADMIN_PAGE_SIZE);
+    expect(second).toHaveLength(1);
+    expect(first.map((event) => event.id)).not.toContain(second[0].id);
   });
 });

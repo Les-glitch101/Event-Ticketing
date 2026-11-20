@@ -7,7 +7,14 @@ import {
   changeRoleAction,
   setActiveAction,
 } from "@/lib/actions/admin";
-import { ROLES, listAllEvents, listUsers } from "@/lib/admin";
+import {
+  ADMIN_PAGE_SIZE,
+  ROLES,
+  countEvents,
+  countUsers,
+  listAllEvents,
+  listUsers,
+} from "@/lib/admin";
 import { formatWhen } from "@/lib/datetime";
 
 export const dynamic = "force-dynamic";
@@ -29,16 +36,47 @@ const ROLE_LABEL: Record<string, string> = {
 };
 
 type PageProps = {
-  searchParams: Promise<{ problem?: string }>;
+  searchParams: Promise<{
+    problem?: string;
+    peoplePage?: string;
+    eventsPage?: string;
+  }>;
 };
+
+function requestedPage(value: string | undefined) {
+  return Math.max(0, Number.parseInt(value ?? "1", 10) - 1 || 0);
+}
+
+function pageCount(total: number) {
+  return Math.max(1, Math.ceil(total / ADMIN_PAGE_SIZE));
+}
+
+function adminHref(peoplePage: number, eventsPage: number) {
+  return `/admin?peoplePage=${peoplePage + 1}&eventsPage=${eventsPage + 1}`;
+}
 
 export default async function AdminPage({ searchParams }: PageProps) {
   const user = await requireAdmin();
-  const { problem } = await searchParams;
+  const {
+    problem,
+    peoplePage: peopleParam,
+    eventsPage: eventsParam,
+  } = await searchParams;
+
+  const [peopleTotal, eventsTotal] = await Promise.all([
+    countUsers(user),
+    countEvents(user),
+  ]);
+  const peoplePages = pageCount(peopleTotal);
+  const eventPages = pageCount(eventsTotal);
+  // A page number past the end falls back to the last page rather than an
+  // empty table, so a stale link still shows something.
+  const peoplePage = Math.min(requestedPage(peopleParam), peoplePages - 1);
+  const eventsPage = Math.min(requestedPage(eventsParam), eventPages - 1);
 
   const [people, events] = await Promise.all([
-    listUsers(user),
-    listAllEvents(user),
+    listUsers(user, peoplePage),
+    listAllEvents(user, eventsPage),
   ]);
   const now = new Date();
 
@@ -53,6 +91,11 @@ export default async function AdminPage({ searchParams }: PageProps) {
             rule. Deactivating an account leaves its tickets and scans in place
             but stops it being accepted as a signed-in user.
           </p>
+        </div>
+        <div className="actions">
+          <Link className="btn btn-quiet" href="/admin/students">
+            Student approvals
+          </Link>
         </div>
       </div>
 
@@ -69,7 +112,7 @@ export default async function AdminPage({ searchParams }: PageProps) {
           last admin cannot lock everyone out.
         </p>
         <div className="table-wrap">
-          <table className="data">
+          <table className="data data-cards">
             <thead>
               <tr>
                 <th scope="col">Name</th>
@@ -88,8 +131,8 @@ export default async function AdminPage({ searchParams }: PageProps) {
                       <span className="tag"> you</span>
                     ) : null}
                   </th>
-                  <td>{person.email}</td>
-                  <td>
+                  <td data-label="Email">{person.email}</td>
+                  <td data-label="Role">
                     <form action={changeRoleAction} className="table-form">
                       <input type="hidden" name="userId" value={person.id} />
                       <select
@@ -108,7 +151,7 @@ export default async function AdminPage({ searchParams }: PageProps) {
                       </button>
                     </form>
                   </td>
-                  <td>
+                  <td data-label="Status">
                     <span
                       className={`badge badge-${person.isActive ? "published" : "cancelled"}`}
                     >
@@ -141,6 +184,24 @@ export default async function AdminPage({ searchParams }: PageProps) {
             </tbody>
           </table>
         </div>
+
+        {peoplePages > 1 ? (
+          <nav className="pager" aria-label="Account pages">
+            {peoplePage > 0 ? (
+              <Link href={adminHref(peoplePage - 1, eventsPage)}>Newer</Link>
+            ) : (
+              <span />
+            )}
+            <span>
+              Page {peoplePage + 1} of {peoplePages} · {peopleTotal} accounts
+            </span>
+            {peoplePage + 1 < peoplePages ? (
+              <Link href={adminHref(peoplePage + 1, eventsPage)}>Older</Link>
+            ) : (
+              <span />
+            )}
+          </nav>
+        ) : null}
       </section>
 
       <section className="panel">
@@ -151,7 +212,7 @@ export default async function AdminPage({ searchParams }: PageProps) {
           their check-in record.
         </p>
         <div className="table-wrap">
-          <table className="data">
+          <table className="data data-cards">
             <thead>
               <tr>
                 <th scope="col">Event</th>
@@ -164,10 +225,8 @@ export default async function AdminPage({ searchParams }: PageProps) {
             </thead>
             <tbody>
               {events.map((event) => {
-                const sold = event.tickets.filter(
-                  (ticket) =>
-                    ticket.status === "valid" || ticket.status === "used",
-                ).length;
+                // Counted by the query; the tickets themselves are not loaded.
+                const sold = event._count.tickets;
 
                 return (
                   <tr key={event.id}>
@@ -176,12 +235,12 @@ export default async function AdminPage({ searchParams }: PageProps) {
                         {event.title}
                       </Link>
                     </th>
-                    <td>{event.organiser.name}</td>
-                    <td>{formatWhen(event.startsAt)}</td>
-                    <td>
+                    <td data-label="Organiser">{event.organiser.name}</td>
+                    <td data-label="When">{formatWhen(event.startsAt)}</td>
+                    <td data-label="Sold">
                       {sold} of {event.capacity}
                     </td>
-                    <td>
+                    <td data-label="Status">
                       <span className={`badge badge-${event.status}`}>
                         {STATUS_LABEL[event.status] ?? event.status}
                       </span>
@@ -210,6 +269,24 @@ export default async function AdminPage({ searchParams }: PageProps) {
             </tbody>
           </table>
         </div>
+
+        {eventPages > 1 ? (
+          <nav className="pager" aria-label="Event pages">
+            {eventsPage > 0 ? (
+              <Link href={adminHref(peoplePage, eventsPage - 1)}>Newer</Link>
+            ) : (
+              <span />
+            )}
+            <span>
+              Page {eventsPage + 1} of {eventPages} · {eventsTotal} events
+            </span>
+            {eventsPage + 1 < eventPages ? (
+              <Link href={adminHref(peoplePage, eventsPage + 1)}>Older</Link>
+            ) : (
+              <span />
+            )}
+          </nav>
+        ) : null}
       </section>
     </main>
   );

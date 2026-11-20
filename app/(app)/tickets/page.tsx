@@ -71,7 +71,7 @@ function TicketCard({ ticket }: { ticket: Ticket }) {
         <Link href={`/tickets/${ticket.code}`}>{ticket.code}</Link>
       </p>
 
-      {ticket.status !== "cancelled" ? (
+      {ticket.status === "valid" ? (
         <form action={resendTicketEmailAction}>
           <input type="hidden" name="ticketId" value={ticket.id} />
           <button className="btn btn-quiet btn-small" type="submit">

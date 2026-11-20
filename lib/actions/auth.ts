@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import type { AuthState } from "@/lib/auth-types";
 import { issueVerificationCode } from "@/lib/email-verification";
 import { prisma } from "@/lib/prisma";
+import { releaseRateLimit, takeRateLimit } from "@/lib/rate-limit";
 import { clearSessionCookie, setSessionCookie } from "@/lib/session";
 import {
   fieldErrorsFrom,
@@ -14,6 +15,14 @@ import {
 } from "@/lib/validation";
 
 const BCRYPT_COST = 12;
+const SIGN_IN_LIMIT = 10;
+const SIGN_IN_WINDOW_MINUTES = 15;
+
+// A valid hash of a value nobody knows. Comparing against this when the email
+// does not exist keeps the failed sign-in time close to a real wrong password,
+// so response timing does not reveal which addresses have accounts.
+const DUMMY_PASSWORD_HASH =
+  "$2b$12$cjkrBwMFYv/ehBScNskz5.UEUfXLyPHJQZdQtIAP.RZD9zEqp71oS";
 
 // BR-14: a failed sign-in never says which field was wrong, so the form cannot
 // be used to find out which email addresses have accounts.
@@ -107,16 +116,33 @@ export async function signInAction(
   }
 
   const { email, password } = parsed.data;
+  const limitKey = `signin:${email}`;
+  const limit = takeRateLimit(
+    limitKey,
+    SIGN_IN_LIMIT,
+    SIGN_IN_WINDOW_MINUTES * 60 * 1000,
+  );
+  if (!limit.allowed) {
+    const minutes = Math.max(1, Math.ceil(limit.retryAfterSeconds / 60));
+    return {
+      error: `Too many sign-in attempts. Try again in about ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`,
+      fields: { email },
+    };
+  }
+
   const user = await prisma.user.findUnique({ where: { email } });
+  const matches = await bcrypt.compare(
+    password,
+    user?.passwordHash ?? DUMMY_PASSWORD_HASH,
+  );
 
-  if (!user) {
+  if (!user || !matches) {
     return { error: GENERIC_SIGN_IN_ERROR, fields: { email } };
   }
 
-  const matches = await bcrypt.compare(password, user.passwordHash);
-  if (!matches) {
-    return { error: GENERIC_SIGN_IN_ERROR, fields: { email } };
-  }
+  // The password was right, so hand back the reservation taken above. A
+  // successful sign-in must not bring the account closer to a lockout.
+  releaseRateLimit(limitKey);
 
   // US-22. The password was right, so naming the reason tells the account
   // holder what happened without telling a stranger which emails exist.
@@ -127,7 +153,9 @@ export async function signInAction(
     };
   }
 
-  await setSessionCookie(user.id);
+  // The cookie carries the account's current password version, so a reset made
+  // later invalidates it without touching a session table.
+  await setSessionCookie(user.id, user.sessionEpoch);
   redirect("/");
 }
 

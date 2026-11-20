@@ -23,5 +23,6 @@ export type TicketTypeState = {
     name?: string;
     price?: string;
     quantity?: string;
+    requiresStudentVerification?: boolean;
   };
 };

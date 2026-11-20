@@ -18,8 +18,10 @@ save-as-PNG and print, attendee cancellation with the 48-hour cut-off and a
 simulated refund, phone check-in with a camera scanner and a typed-code
 fallback, the per-event dashboard and the admin screens. Discount codes, emailed PDF tickets with a
 calendar invite and the simulated gateway are the stretch goals that are also
-in. What remains is delivery: the technical report, the manual test table, the
-demo video and the live presentation.
+in. Student-priced ticket types can additionally require a student card photo
+and a confirmed student email that an admin approves before payment. What
+remains is delivery: the technical
+report, the manual test table, the demo video and the live presentation.
 
 ## Stack
 
@@ -46,6 +48,25 @@ npm run dev           # http://localhost:3000
 
 `npm run db:reset -- --force` wipes the database, re-applies the migration and
 re-seeds it in one go, which is the fastest way back to a known state.
+
+If the schema changes after the first install, stop the dev server first, then
+run `npm run db:deploy` to apply the new migration and regenerate the Prisma
+client. `npm run dev`, `npm run build` and `npm test` also regenerate the client
+first, which keeps a stale client from producing a Prisma validation error in
+the browser.
+
+A second `npm run dev` does not replace a Next server that is already running.
+Next prints the old server's PID and serves the old bundle instead. If a Prisma
+error still names fields that are already in `prisma/schema.prisma`, stop every
+dev server on port 3000, apply the migration and start from a clean cache:
+
+```bash
+npm run db:deploy
+npm run dev:clean
+```
+
+`dev:clean` removes `.next` (which Next rebuilds) before starting. It does not
+touch the database.
 
 ### Testing on a phone
 
@@ -88,10 +109,33 @@ the dev server. The link is printed in green. Ctrl+C in that window stops both,
 and closing the window does the same.
 
 `.env` is committed on purpose so there is nothing to create before the first
-run. It holds the local SQLite path and a clearly labelled development session
-secret. Deploying anywhere real means replacing `SESSION_SECRET` with your own
-32+ character random string; the code refuses to start in production without
-one.
+run. It holds the local SQLite path, a clearly labelled development session
+secret and the development key that signs the offline door bundle. Deploying
+anywhere real means replacing `SESSION_SECRET` with your own 32+ character
+random string; the code refuses to start in production with no secret or with
+the committed placeholder. `CHECKIN_SIGNING_KEY` is a base64-encoded ECDSA
+P-256 private key (made with
+`crypto.generateKeyPairSync("ec", { namedCurve: "P-256" })`) and has to be
+replaced for a real deployment for the same reason: a key in a repository is
+not a secret. Unlike `SESSION_SECRET` it does not refuse to start — the door
+would stop working at a venue, which is worse than a weakened signature — but
+`instrumentation.ts` logs a warning at startup, and again on the first signed
+bundle, when a production build is signing with the committed key. Replacing it
+is still a manual step, and the warning says so.
+
+### Security headers
+
+`next.config.ts` sends a Content-Security-Policy on every response, plus
+`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+`Referrer-Policy: strict-origin-when-cross-origin` and
+`Permissions-Policy: camera=(self)`. The policy allows only the app's own
+origin, with `data:` and `blob:` for QR images, student-card photos and the
+camera preview, and `'unsafe-inline'` for the styles and bootstrap scripts Next
+injects. Development adds `'unsafe-eval'` and a WebSocket for hot reload; a
+production build does not. No external script, font or image host is needed, so
+none is allowed. `frame-ancestors 'none'` and `X-Frame-Options` are sent by a
+production build only: the local preview panel embeds the dev server, and the
+development profile has to stay frameable for that.
 
 ## Test logins
 
@@ -105,10 +149,19 @@ All seeded accounts use the password `Password123!`.
 | attendee@example.com   | attendee  | Thandi Mokoena |
 | attendee2@example.com  | attendee  | Karabo Nkosi   |
 
+Thandi is seeded with approved student verification (her card was deleted when
+the review was approved) and the student email `thandi@ctutraining.co.za`, so
+she can book a Student ticket immediately. Karabo
+has submitted a card with `karabo@ctutraining.co.za` and a confirmed OTP, and is
+waiting in the approval queue, which gives `/admin/students` something to
+review after a fresh seed.
+
 Sign-in works at `/signin`. Sessions are a signed, http-only cookie that lasts
 seven days, and the account is re-read from the database on every request, so
 deleting a user ends their session at once rather than when the cookie expires.
-Passwords are checked with bcrypt at cost 12.
+The cookie also carries the account's `sessionEpoch`, which a password reset
+bumps, so a reset signs out every device that was signed in before it. Passwords
+are checked with bcrypt at cost 12.
 
 Registration at `/register` always creates an attendee. The role is set on the
 server and never read from the form, so nobody can post `role=admin` and promote
@@ -116,7 +169,8 @@ themselves. Organiser and admin accounts exist only through the seed script.
 The form asks for a cell number and stores it in international form
 (`082 123 4567` becomes `+27821234567`), then sends the person to
 `/verify-email` for a one-time code (see below). The number is kept as contact
-information; identity is confirmed by email.
+information and is never used to sign in, but changing it later is confirmed by
+a code sent to the account email.
 
 ### What the server checks
 
@@ -198,11 +252,76 @@ cannot spend the last use twice. Each ticket stores `pricePaidCents` and
 receipt cannot. The dashboard adds those snapshots rather than multiplying the
 current list price, so revenue reflects what was actually paid.
 
+### Student verification
+
+A ticket type can be marked **Requires student verification** when an organiser
+creates or edits it. Types without the flag are unchanged; the migration flags
+the existing types named exactly `Student`.
+
+Verification belongs to the account, not the booking, so it survives across
+events and does not consume a seat while the submission waits for review. An
+attendee chooses a student card photo and enters their student email under
+**Student verification** on `/profile`. The card must be a JPEG, PNG or WebP
+image no larger than 4 MB; it is stored with the submission so an admin can
+compare it with the email. The email can be any valid address, not just
+`ctutraining.co.za`, because the domain belongs to the institution, not this
+application.
+
+Submitting the card and email sends a six-digit code to that student address.
+The status is `email_pending` until the attendee enters the code, then `pending`
+while an admin checks the card. Only after the email is confirmed does the
+submission join the review queue. A confirmed address can belong to
+only one account; the database enforces that with a unique index. The code expires after ten minutes, allows five attempts, and
+can be resent after a minute. With SendGrid unconfigured, `/profile` shows the
+code in a **Development only** panel and the server prints an email preview.
+
+The status moves through `unverified`, `email_pending`, `pending`, `verified`
+and `rejected`. A rejection can be corrected and submitted again, with a fresh
+card photo and a fresh code, which puts it back in the queue.
+
+An admin reviews the queue at `/admin/students`, linked from `/admin`. The row
+shows the account email, the confirmed student email, the card photo and the
+submission time. Approving clears the entry and unlocks flagged Student types
+for that attendee; rejecting requires a short reason, records the reviewing admin and shows the reason on the attendee's profile. The queue loads ten submissions per page.
+
+The photo is evidence for one decision, so it is deleted in the same write that
+records the decision, for an approval and a rejection alike. The reviewer, the
+time and any rejection reason stay; a rejected attendee uploads a new card when
+they resubmit. The image is never part of a ticket email or a public page — it
+is read only by the attendee's own profile and the admin queue — and the
+retention migration clears the photos on accounts reviewed before this rule
+existed.
+
+Approval is deliberately not an organiser task. Verification belongs to the
+account, not to one event, so an organiser has no reason to see every student's
+card and no way to approve someone who will only ever attend another
+organiser's events. If verification ever becomes per-event, the organiser can
+be brought back into that event's queue.
+
+The check runs before a reservation and again when payment is taken, so a
+submission rejected while a checkout is open cannot slip through. An unverified
+or pending attendee sees the Student type disabled with a link to their profile,
+while Standard and every other unflagged type remain bookable.
+
 ### Your profile
 
 `/profile`, linked from the header once signed in, shows the account, whether
 the email is verified, and the saved cell number. The number is contact
-information only; saving a new one does not start a verification flow.
+information only and is never used to sign in, but a change is only applied
+after a six-digit code sent to the account email is entered: the pending number
+sits in `phone_changes` and the saved number stays as it was until then. The
+code expires after ten minutes, allows five attempts and can be replaced after
+a minute; asking for a different number replaces both the pending number and the
+code, so an older email stops working. While a change is waiting, "Use a
+different number" clears it and returns to the field with the number that was
+typed, so a mistyped digit can be fixed instead of being stuck on the code form;
+an expired code is dropped the same way on the next visit. A stolen session
+therefore cannot quietly redirect someone's contact details. Beside the
+identity and contact panels sits one panel for the signed-in role: attendees see
+student verification and their ticket counts, organisers see draft, published
+and sold totals with the next event, and admins see account, event and
+student-approval counts with links to `/admin`. Student verification is shown to
+attendees only, which matches the rule the submission action enforces.
 
 ### Forgot password
 
@@ -211,8 +330,12 @@ emails a six-digit code to it. The page says the same thing whether or not the
 address exists, so it cannot be used to find accounts. The code is stored
 hashed, expires after 15 minutes, allows five attempts and can be replaced
 after a minute. `/reset-password` takes the code and the new password, which
-follows the same rules as registration; a used code is deleted in the same
-transaction as the password change.
+follows the same rules as registration. Confirming the code spends it and sets
+the new password together, and the same write bumps `users.sessionEpoch`, so
+every session cookie signed before the reset is refused on its next request.
+Every update that changes how someone signs in or where their details are sent
+is therefore confirmed by an email code: account email, student email, password
+and now the cell number.
 
 There are two organisers on purpose. Rule BR-12 says an organiser only reaches
 their own events, and that is hard to demonstrate with one of them.
@@ -225,9 +348,9 @@ a URL typed by hand gets the same answer as a missing link.
 | Role | Sees | Cannot reach |
 | --- | --- | --- |
 | Visitor | The public event list and event pages, read only, with a sign-in prompt in place of the booking form | `/tickets`, `/organiser`, `/admin` |
-| Attendee | Their own tickets at `/tickets`, each ticket page, the booking form, checkout, receipts and cancellation. Only payments and tickets they hold, because the attendee id is part of every query | `/organiser` and `/admin` are redirected home |
-| Organiser | `/organiser` with their own events, ticket types, publishing, cancellation, check-in and the dashboard for their own events. Another organiser's event is a 404 | Booking, `/tickets` and `/admin`; booking and ticket pages redirect home |
-| Admin | `/admin`: every account and role, deactivation, and every event whichever organiser owns it. `/organiser` lists all events under the label "All events" | Booking and `/tickets`; also changing their own role or deactivating themselves |
+| Attendee | Their own tickets at `/tickets`, each ticket page, the booking form, checkout, receipts and cancellation. They can submit a student card photo and student email on `/profile`. Only payments and tickets they hold, because the attendee id is part of every query | `/organiser` and `/admin` are redirected home |
+| Organiser | `/organiser` with their own events, ticket types, publishing, cancellation, check-in, and the dashboard for their own events. Another organiser's event is a 404 | Booking, `/tickets`, `/admin` and the account-level student queue; booking and ticket pages redirect home |
+| Admin | `/admin`: every account and role, deactivation, every event whichever organiser owns it, and the student approval queue at `/admin/students`. `/organiser` lists all events under the label "All events" | Booking and `/tickets`; also changing their own role or deactivating themselves |
 
 Two decisions worth naming, because they look like holes until you see the plan:
 
@@ -260,8 +383,9 @@ leaked, and the scoping happens in the query rather than on the page.
 The rules behind those screens live in `lib/events.ts`, not in the pages:
 
 - A ticket type's quantity is checked against the seats still unallocated, so
-the types can never add up to more than the capacity (BR-02). The read and the
-write happen inside one transaction.
+the types can never add up to more than the capacity (BR-02). Every read that
+decides the rule sits in the same transaction as the write, including the
+capacity check when an event is edited and the count before a type is removed.
 - A quantity cannot drop below the tickets already issued on that type, and a
 type with any tickets against it cannot be removed, cancelled ones included.
 - Publishing needs at least one ticket type and a start time in the future. The
@@ -440,6 +564,12 @@ Every scan against a real ticket is written to `check_ins` with its result, the
 account and the time. A code that was never issued is the one refusal with no log
 row, because the table requires a ticket to point at.
 
+One organiser is limited to sixty scans a minute per event, counted in
+`lib/checkin.ts` before the code is looked up. Refusals and unknown codes use the
+same budget, so a scripted client cannot flood the table, while a volunteer
+working a door at a few seconds a ticket never comes near it. A second event has
+its own budget.
+
 ### Scanning with the camera
 
 **US-14**. "Scan with camera" opens the back camera, reads frames with `jsqr`
@@ -466,6 +596,41 @@ A browser only hands out a camera in a secure context. `http://localhost` counts
 as one, so the project works when run as documented; opening it over plain HTTP
 on a LAN address does not, and the page says the browser will not give it the
 camera rather than failing silently.
+
+### The offline door
+
+`/organiser/events/[id]/door`, linked from the check-in page of a published
+event, admits tickets with the network gone. This is a stretch build past the
+brief: the plan puts offline check-in out of scope, and what exists is stages 1
+and 2 of it — a signed bundle and a local queue. Sync is deliberately not built.
+
+- **The bundle**: `GET /api/events/[id]/checkin-bundle` returns the event, its
+door window, the scanner and every `valid` or `used` ticket. It refuses a
+signed-out request (401), a non-manager (403), someone else's event (404) and an
+unpublished one (409), and sends `cache-control: no-store`.
+- **Why it is signed**: the server signs the payload bytes with ECDSA P-256 from
+  `CHECKIN_SIGNING_KEY` and sends the public half alongside them, so the page
+  verifies before trusting anything and an edited bundle in browser storage is
+  refused. Asymmetric signing rather than a hash means the phone holds no
+  signing secret and still cannot forge a ticket.
+- **One decision function**: `lib/checkin-decision.ts` decides in the order
+  wrong event, cancelled, outside the window, already used, accepted, and both
+the server action and the offline page call it, so the wording cannot drift.
+  The server keeps the ownership check, the scan rate limit, the `check_ins`
+  log and the conditional claim that makes two simultaneous scans safe.
+- **The cache**: `public/sw.js` (`door-v2`) caches door navigations
+  network-first and `/_next/static/*` cache-first, plus each asset the page
+  reports, because a partially cached build fails to hydrate offline. Nothing
+  else is cached, so the app is not silently served stale.
+- **The queue**: accepted scans are written to IndexedDB (`door`) with the
+  bundle. A second scan of the same code is therefore refused offline with the
+  first time and scanner, stored on the phone.
+- **The badge**: Online/Offline follows whether the last bundle fetch succeeded,
+  not `navigator.onLine`, because `onLine` stays true on a captive or dead LAN.
+- **Not built (stage 3)**: there is no sync. Scans stay on the phone marked
+  "waiting to sync" and the database is untouched, and there are no conflict
+  rules, so a scan taken online on another device is invisible until the bundle
+  is refreshed.
 
 ## Dashboard
 
@@ -498,7 +663,7 @@ organiser's view of one event (US-20 and US-21).
 `/admin` is only reachable by an admin; the link appears in the header for that
 role, and the page redirects anyone else home rather than showing a 403.
 
-- **Roles (US-22)**: every account is listed with a role selector. The role is
+- **Roles (US-22)**: accounts are listed ten to a page with a role selector. The role is
   re-read from the database on each request, so a promotion or demotion takes
   effect on the person's next click rather than their next sign-in.
 - **Deactivation (US-22)**: a deactivated account cannot sign in, and a session
@@ -507,17 +672,24 @@ role, and the page redirects anyone else home rather than showing a 403.
   its scans stay, so deactivation is reversible and history is not broken.
 - An admin cannot change their own role or deactivate themselves, which is the
   simplest way to stop the last admin locking the admin screens.
-- **Any event (US-23)**: every organiser's events are listed with the sale count,
-  upcoming and past together, with a Past tag once an event has ended.
+- **Any event (US-23)**: every organiser's events are listed, ten to a page,
+  with the sale count, upcoming and past together, and a Past tag once an event
+  has ended. The count is a filtered relation count in the query, so the page
+  reads one row per event instead of every ticket sold.
   Cancelling one stops sales and check-in and marks its valid tickets cancelled;
   used tickets keep their check-in record. It shares `cancelEventRecord` with the
   organiser's own cancel, so the two paths cannot drift apart.
+- **Student approvals**: `/admin/students` is the account-level queue of card
+  photos and confirmed student emails. An admin approves or rejects each one;
+  `/organiser/students` no longer exists, and an organiser is refused by the
+  review rule even if they post the form directly. The queue is account-level
+  because a student may attend events run by several different organisers.
 - None of this is hidden-button-only: the rules are checked in `lib/admin.ts`, so
   a form posted by hand gets the same refusal as a missing button.
 
 ## Tests
 
-`npm test` runs the automated tests with Vitest. They use a separate SQLite
+`npm test` runs 225 tests across 26 files with Vitest. They use a separate SQLite
 file, `prisma/test.db`, rebuilt from the schema at the start of every run, so a
 test run can never touch `prisma/dev.db` or the seed data.
 
@@ -527,7 +699,8 @@ database, so the transactions are exercised rather than mocked:
 - **Capacity (BR-02)**: a type that would go past capacity, a type that fills
 exactly, every seat allocated, a quantity below the tickets already issued,
 cancelled tickets not counting against a reduction, a capacity below what the
-types allocate, and removing a type that has tickets on it.
+types allocate, removing a type that has tickets on it, and a capacity change
+racing a quantity change so the two cannot over-allocate.
 - **Ownership (BR-12)**: another organiser's event is not found, the list
 contains only the organiser's own events, a foreign event refuses a new ticket
 type, and an admin can see and edit any event.
@@ -549,6 +722,11 @@ no-op.
   refusal log rows naming the scanner, the header counts leaving cancelled
   tickets out, another organiser kept out, and two and three simultaneous scans
   producing exactly one admission.
+- **Offline door (stretch)**: the shared decision function admitting a valid
+  ticket and refusing a cancelled one, a ticket for another event, a scan before
+  opening and after closing, and an already used ticket with the first time and
+  name kept; and the bundle payload carrying only valid and used tickets, with
+  the door window derived from the event.
 - **Camera (US-14)**: offered only in a secure context with a camera API, refused
   outside one, and the wording for a refused permission, a missing camera, a
   busy camera, an unexpected failure and a start that never answers — each of
@@ -591,33 +769,53 @@ and a cancelled ticket returning its seat.
   checkout spending no code, and a code switched off mid-checkout releasing the
   seats.
 - **Refunds**: a single paid ticket cancelled and shown on the receipt and the
-dashboard, a three-ticket booking refunded one seat at a time without touching
-the rest, an event-wide cancel refunding unused seats and recording a used seat
-as an explicit no-refund, and an individual cancellation followed by an event
-cancel that does not refund the same seat twice.
+  dashboard, a three-ticket booking refunded one seat at a time without touching
+  the rest, an event-wide cancel refunding unused seats and recording a used seat
+  as an explicit no-refund, and an individual cancellation followed by an event
+  cancel that does not refund the same seat twice.
+- **Student verification**: a card and confirmed student email unlocking a
+  flagged Student reservation, an unconfirmed email refused and a pending card
+  still refused, admin-only approval with an organiser and attendee both refused,
+  a rejected card corrected and resubmitted with a new code, one student email
+  refused for a second account, a second check at payment releasing an invalid
+  hold, and an unflagged type still bookable without student verification. The suite also covers the database-level student-email uniqueness, the atomic five-attempt cap under parallel guesses, the admin rejection reason and reviewer record, the paginated queue, image-signature detection, and HTML escaping in ticket email.
+- **Sign-in limits**: repeated wrong passwords still lock the account, while twelve successful sign-ins in a row do not consume the failure budget.
+- **One-time codes**: the same correct code submitted twice at the same moment is spent once for account email, student email and password reset, and the request that loses the race gets a result rather than a server error.
+- **Ticket email and resend**: only a valid ticket is emailed, a cancelled or used one is refused with a message rather than sending a code the door would reject, and the sixth resend in ten minutes is throttled while an ordinary retry still works.
+- **Student queue**: a deactivated account is left out of the admin review queue and its count, so an admin is never asked to approve someone who can no longer sign in.
+- **Session invalidation**: a token signed before a password reset no longer resolves to the account, while a token issued afterwards does, and the stored password and session version change together.
+- **Contact number change**: the saved number stays put until the emailed code is entered, an expired code or the wrong one leaves it alone, asking for a different number replaces the pending one so the older code cannot apply, and a cancelled or expired change is dropped so the form starts over.
 
 ## Database
 
 Eight tables cover the ticket flow: `users`, `events`, `ticket_types`,
-`discount_codes`, `payments`, `refunds`, `tickets` and `check_ins`. Two more,
-`email_verifications` and `password_resets`, hold the one-time codes. The entity
-relationship diagram and the reasoning behind each constraint are in the
-project plan (`docs/Mokone_20240514_Project7_ProjectPlan.docx`, section
-"Database design").
+`discount_codes`, `payments`, `refunds`, `tickets` and `check_ins`. Four more,
+`email_verifications`, `password_resets`, `student_email_verifications` and
+`phone_changes`, hold the one-time codes for account email, password reset,
+student email and a pending cell-number change. The entity relationship diagram
+and the reasoning behind each constraint are in the project plan
+(`docs/Mokone_20240514_Project7_ProjectPlan.docx`, section "Database design").
+The plan describes the original five-table design; the implemented schema adds
+discounts, payments, refunds and the four one-time-code tables listed above, and
+the technical report documents the full twelve-table version.
 
-Two things worth knowing before reading the schema:
+Three things worth knowing before reading the schema:
 
 - Money is stored as whole cents in an integer, never as a float.
 - SQLite has no enum type, so `role`, `status` and `check_ins.result` are text
   columns whose allowed values are enforced in application code.
+- `users.studentEmail` is unique when set, so two accounts cannot verify the
+  same student address.
 
 Seeded values:
 
 | Column             | Allowed values                                                     |
 | ------------------ | ------------------------------------------------------------------ |
 | `users.role`       | `attendee`, `organiser`, `admin`                                   |
+| `users.studentVerificationStatus` | `unverified`, `email_pending`, `pending`, `verified`, `rejected` |
 | `users.isActive`   | `true` (signs in), `false` (deactivated, sessions refused)         |
 | `events.status`    | `draft`, `published`, `cancelled`                                  |
+| `ticket_types.requiresStudentVerification` | `true` (student card and email required), `false` (no check) |
 | `tickets.status`   | `valid`, `cancelled`, `used`                                       |
 | `payments.status`  | `pending`, `paid`, `expired`, `failed`, `released`                 |
 | `refunds.status`   | `refunded`, `no_refund`                                            |
@@ -656,6 +854,31 @@ recorded here with its source.
 The repository is private. The facilitator and the GSS review team need to be
 added as a collaborator, or the repository has to be made public before the
 final submission, otherwise the link in the selection form returns a 404.
+
+## Known limitations
+
+The technical report's section 9 is the full list, with the reasoning behind
+each one. In short:
+
+- The committed `.env` holds a development session secret. Production refuses to
+  start with it, so a real deployment must set its own.
+- SQLite serialises writes. That suits one door and a few hundred tickets, not a
+  busy multi-venue deployment, which would move to Postgres.
+- Email needs a SendGrid key. Without one, codes print in the development
+  preview only, and there is no SMS fallback.
+- Payments and refunds are simulated: a reference, a receipt and refund rows, but
+  no gateway, card form or webhook.
+- Rate limits live in process memory, so a restart clears them and two instances
+  would not share them.
+- The camera needs a secure context; plain HTTP on a LAN address gets no camera
+  at all, and the page says so.
+- Offline check-in stops at stages 1 and 2: a cached door that admits from a
+  signed bundle and queues the scan on the phone. There is no sync, no conflict
+  rule for a code scanned on two devices, and no way to take a bundle before the
+  event is published. The dashboard's scan list stops at 20 entries, which is the
+  US-21 requirement.
+- A user promoted to organiser loses access to their old tickets, because
+  `/tickets` requires the attendee role.
 
 ## Documents
 

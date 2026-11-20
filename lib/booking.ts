@@ -5,6 +5,7 @@ import { RuleError } from "@/lib/events";
 import { prisma } from "@/lib/prisma";
 import { takeRateLimit } from "@/lib/rate-limit";
 import type { SessionUser } from "@/lib/session";
+import { studentVerificationRefusal } from "@/lib/student-verification";
 import { generateTicketCode } from "@/lib/ticket-code";
 
 // US-09: one booking takes between one and six tickets of a single type.
@@ -27,6 +28,34 @@ export const RESERVATION_RATE_LIMIT = 6;
 export const RESERVATION_RATE_WINDOW_MINUTES = 10;
 export const PAYMENT_RATE_LIMIT = 10;
 export const PAYMENT_RATE_WINDOW_MINUTES = 10;
+
+// SQLite does not handle several interactive transactions writing the same
+// payment at once well. Serialising by reference means the first Pay commits
+// and the others read the paid row instead of all waiting on the write lock.
+const paymentLocks = new Map<string, Promise<void>>();
+
+async function withPaymentLock<T>(
+  reference: string,
+  work: () => Promise<T>,
+): Promise<T> {
+  const previous = paymentLocks.get(reference) ?? Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const queued = previous.then(() => gate);
+  paymentLocks.set(reference, queued);
+
+  await previous;
+  try {
+    return await work();
+  } finally {
+    release();
+    if (paymentLocks.get(reference) === queued) {
+      paymentLocks.delete(reference);
+    }
+  }
+}
 
 function enforceRateLimit(
   key: string,
@@ -228,10 +257,29 @@ export async function reserveTickets(
 
     const type = await tx.ticketType.findFirst({
       where: { id: ticketTypeId, eventId: event.id },
-      select: { id: true, name: true, quantity: true, priceCents: true },
+      select: {
+        id: true,
+        name: true,
+        quantity: true,
+        priceCents: true,
+        requiresStudentVerification: true,
+      },
     });
     if (!type) {
       throw new RuleError("That ticket type is not on this event.");
+    }
+
+    if (type.requiresStudentVerification) {
+      const account = await tx.user.findUnique({
+        where: { id: user.id },
+        select: { studentVerificationStatus: true },
+      });
+      const refusal = studentVerificationRefusal(
+        account?.studentVerificationStatus,
+      );
+      if (refusal) {
+        throw new RuleError(refusal);
+      }
     }
 
     const { typeSold, eventSold, typeHeld, eventHeld } = await availability(
@@ -323,7 +371,12 @@ async function payOnce(user: SessionUser, reference: string) {
           },
         },
         ticketType: {
-          select: { id: true, name: true, quantity: true },
+          select: {
+            id: true,
+            name: true,
+            quantity: true,
+            requiresStudentVerification: true,
+          },
         },
       },
     });
@@ -360,6 +413,19 @@ async function payOnce(user: SessionUser, reference: string) {
       throw new RuleError(
         "This event is no longer on sale. Your simulated card was not charged.",
       );
+    }
+
+    if (payment.ticketType.requiresStudentVerification) {
+      const account = await tx.user.findUnique({
+        where: { id: user.id },
+        select: { studentVerificationStatus: true },
+      });
+      const refusal = studentVerificationRefusal(
+        account?.studentVerificationStatus,
+      );
+      if (refusal) {
+        throw new RuleError(`${refusal} Your simulated card was not charged.`);
+      }
     }
 
     const { typeSold, eventSold, typeHeld, eventHeld } = await availability(
@@ -484,6 +550,10 @@ export async function payReservation(user: SessionUser, reference: string) {
     "payment",
   );
 
+  return withPaymentLock(reference, () => settlePayment(user, reference));
+}
+
+async function settlePayment(user: SessionUser, reference: string) {
   // A second simultaneous post must never write a second set of tickets. The
   // conditional claim inside payOnce decides the single winner; the loser
   // reads the same paid row and returns its tickets. A SQLite write conflict

@@ -51,6 +51,21 @@ export function takeRateLimit(
   return { allowed: true, remaining: limit - current.count };
 }
 
+// A reservation can be handed back when the guarded action succeeds. Sign-in
+// reserves before the password check, then refunds the reservation on a correct
+// password, so successful logins do not consume the failure budget while a
+// burst of concurrent guesses is still capped.
+export function releaseRateLimit(key: string) {
+  const current = buckets.get(key);
+  if (!current) {
+    return;
+  }
+  current.count = Math.max(0, current.count - 1);
+  if (current.count === 0) {
+    buckets.delete(key);
+  }
+}
+
 // Exposed for tests so one case cannot inherit another case's window.
 export function resetRateLimits() {
   buckets.clear();

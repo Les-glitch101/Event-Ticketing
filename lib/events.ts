@@ -51,13 +51,40 @@ export function findPublicEvent(eventId: string) {
   });
 }
 
-export function findOwnedEvent(user: SessionUser, eventId: string) {
-  return prisma.event.findFirst({
+// The client is a parameter so a rule that decides the write can read the same
+// rows inside that write's transaction. Pages pass nothing and read normally.
+type EventReader = Pick<typeof prisma, "event">;
+
+export function findOwnedEvent(
+  user: SessionUser,
+  eventId: string,
+  db: EventReader = prisma,
+) {
+  return db.event.findFirst({
     where: { id: eventId, ...ownerScope(user) },
     include: {
       ticketTypes: { orderBy: [{ priceCents: "asc" }, { name: "asc" }] },
     },
   });
+}
+
+// The same guard in every writer, so a missing event and a cancelled one cannot
+// get different treatment depending on which form was posted. Callers pass the
+// transaction so the check is part of the write it protects.
+async function findEditableEvent(
+  user: SessionUser,
+  eventId: string,
+  db: EventReader,
+  cancelledMessage: string,
+) {
+  const event = await findOwnedEvent(user, eventId, db);
+  if (!event) {
+    throw new RuleError("That event does not exist.");
+  }
+  if (event.status === "cancelled") {
+    throw new RuleError(cancelledMessage);
+  }
+  return event;
 }
 
 export async function createEvent(user: SessionUser, input: EventInput) {
@@ -78,27 +105,39 @@ export async function updateEvent(
   eventId: string,
   input: EventInput,
 ) {
-  const event = await findOwnedEvent(user, eventId);
-  if (!event) {
-    throw new RuleError("That event does not exist.");
-  }
-  if (event.status === "cancelled") {
-    throw new RuleError("A cancelled event cannot be edited.");
-  }
-
-  const allocated = await allocatedSeats(event.id);
-  if (input.capacity < allocated) {
-    throw new RuleError(
-      `${allocated} seats are already allocated to ticket types, so the capacity cannot go below that.`,
+  // The allocation is summed in the transaction that writes the capacity, so a
+  // quantity raised by a second tab cannot land between the read and the write.
+  return prisma.$transaction(async (tx) => {
+    const event = await findEditableEvent(
+      user,
+      eventId,
+      tx,
+      "A cancelled event cannot be edited.",
     );
-  }
 
-  await prisma.event.update({ where: { id: event.id }, data: input });
-  return event.id;
+    const allocated = await allocatedSeats(event.id, { db: tx });
+    if (input.capacity < allocated) {
+      throw new RuleError(
+        `${allocated} seats are already allocated to ticket types, so the capacity cannot go below that.`,
+      );
+    }
+
+    await tx.event.update({ where: { id: event.id }, data: input });
+    return event.id;
+  });
 }
 
-export async function allocatedSeats(eventId: string, exceptTypeId?: string) {
-  const rows = await prisma.ticketType.findMany({
+// One sum, used by every rule that needs the seats allocated to types. The
+// client defaults to the normal one for reads outside a transaction.
+export async function allocatedSeats(
+  eventId: string,
+  options: {
+    exceptTypeId?: string;
+    db?: Pick<typeof prisma, "ticketType">;
+  } = {},
+) {
+  const { exceptTypeId, db = prisma } = options;
+  const rows = await db.ticketType.findMany({
     where: {
       eventId,
       ...(exceptTypeId ? { id: { not: exceptTypeId } } : {}),
@@ -108,15 +147,12 @@ export async function allocatedSeats(eventId: string, exceptTypeId?: string) {
   return rows.reduce((total, row) => total + row.quantity, 0);
 }
 
-export async function releaseSeats(eventId: string) {
-  const rows = await prisma.ticketType.findMany({
-    where: { eventId },
-    select: { quantity: true },
-  });
-  return rows.reduce((total, row) => total + row.quantity, 0);
-}
-
-type TicketTypeInput = { name: string; priceCents: number; quantity: number };
+type TicketTypeInput = {
+  name: string;
+  priceCents: number;
+  quantity: number;
+  requiresStudentVerification?: boolean;
+};
 
 // BR-02. The sum is read inside the same transaction as the write, so two tabs
 // adding a type at once cannot both pass the check.
@@ -125,21 +161,16 @@ export async function addTicketType(
   eventId: string,
   input: TicketTypeInput,
 ) {
-  const event = await findOwnedEvent(user, eventId);
-  if (!event) {
-    throw new RuleError("That event does not exist.");
-  }
-  if (event.status === "cancelled") {
-    throw new RuleError("A cancelled event cannot take new ticket types.");
-  }
-
   try {
-    await prisma.$transaction(async (tx) => {
-      const existing = await tx.ticketType.findMany({
-        where: { eventId: event.id },
-        select: { quantity: true },
-      });
-      const allocated = existing.reduce((total, row) => total + row.quantity, 0);
+    return await prisma.$transaction(async (tx) => {
+      const event = await findEditableEvent(
+        user,
+        eventId,
+        tx,
+        "A cancelled event cannot take new ticket types.",
+      );
+
+      const allocated = await allocatedSeats(event.id, { db: tx });
       const left = event.capacity - allocated;
 
       if (input.quantity > left) {
@@ -151,8 +182,15 @@ export async function addTicketType(
       }
 
       await tx.ticketType.create({
-        data: { eventId: event.id, ...input },
+        data: {
+          eventId: event.id,
+          ...input,
+          requiresStudentVerification:
+            input.requiresStudentVerification ?? false,
+        },
       });
+
+      return event.id;
     });
   } catch (error) {
     // The unique index on (eventId, name) is the real guard against two
@@ -164,8 +202,6 @@ export async function addTicketType(
     }
     throw error;
   }
-
-  return event.id;
 }
 
 export async function updateTicketType(
@@ -174,21 +210,20 @@ export async function updateTicketType(
   typeId: string,
   input: TicketTypeInput,
 ) {
-  const event = await findOwnedEvent(user, eventId);
-  if (!event) {
-    throw new RuleError("That event does not exist.");
-  }
-  if (event.status === "cancelled") {
-    throw new RuleError("A cancelled event cannot be edited.");
-  }
-
-  const type = event.ticketTypes.find((row) => row.id === typeId);
-  if (!type) {
-    throw new RuleError("That ticket type is no longer on this event.");
-  }
-
   try {
-    await prisma.$transaction(async (tx) => {
+    return await prisma.$transaction(async (tx) => {
+      const event = await findEditableEvent(
+        user,
+        eventId,
+        tx,
+        "A cancelled event cannot be edited.",
+      );
+
+      const type = event.ticketTypes.find((row) => row.id === typeId);
+      if (!type) {
+        throw new RuleError("That ticket type is no longer on this event.");
+      }
+
       const issued = await tx.ticket.count({
         where: {
           ticketTypeId: type.id,
@@ -201,18 +236,32 @@ export async function updateTicketType(
         );
       }
 
-      const others = await tx.ticketType.findMany({
-        where: { eventId: event.id, id: { not: type.id } },
-        select: { quantity: true },
+      const allocated = await allocatedSeats(event.id, {
+        exceptTypeId: type.id,
+        db: tx,
       });
-      const allocated = others.reduce((total, row) => total + row.quantity, 0);
       if (allocated + input.quantity > event.capacity) {
         throw new RuleError(
           `That would allocate ${allocated + input.quantity} seats on an event with ${event.capacity}. Change the other types or raise the capacity.`,
         );
       }
 
-      await tx.ticketType.update({ where: { id: type.id }, data: input });
+      await tx.ticketType.update({
+        where: { id: type.id },
+        data: {
+          name: input.name,
+          priceCents: input.priceCents,
+          quantity: input.quantity,
+          ...(input.requiresStudentVerification === undefined
+            ? {}
+            : {
+                requiresStudentVerification:
+                  input.requiresStudentVerification,
+              }),
+        },
+      });
+
+      return event.id;
     });
   } catch (error) {
     if ((error as { code?: string }).code === "P2002") {
@@ -222,8 +271,6 @@ export async function updateTicketType(
     }
     throw error;
   }
-
-  return event.id;
 }
 
 export async function removeTicketType(
@@ -231,27 +278,31 @@ export async function removeTicketType(
   eventId: string,
   typeId: string,
 ) {
-  const event = await findOwnedEvent(user, eventId);
-  if (!event) {
-    throw new RuleError("That event does not exist.");
-  }
+  // Counted in the deleting transaction: a ticket issued at the same moment
+  // must make the delete refuse rather than leave a dangling foreign key.
+  return prisma.$transaction(async (tx) => {
+    const event = await findOwnedEvent(user, eventId, tx);
+    if (!event) {
+      throw new RuleError("That event does not exist.");
+    }
 
-  const type = event.ticketTypes.find((row) => row.id === typeId);
-  if (!type) {
-    throw new RuleError("That ticket type is no longer on this event.");
-  }
+    const type = event.ticketTypes.find((row) => row.id === typeId);
+    if (!type) {
+      throw new RuleError("That ticket type is no longer on this event.");
+    }
 
-  // Cancelled tickets count too. The foreign key restricts deletion and the
-  // history has to keep pointing at something, so the answer is no.
-  const issued = await prisma.ticket.count({ where: { ticketTypeId: type.id } });
-  if (issued > 0) {
-    throw new RuleError(
-      `"${type.name}" has ${issued} ${issued === 1 ? "ticket" : "tickets"} against it, so it cannot be removed. Reduce its quantity instead.`,
-    );
-  }
+    // Cancelled tickets count too. The foreign key restricts deletion and the
+    // history has to keep pointing at something, so the answer is no.
+    const issued = await tx.ticket.count({ where: { ticketTypeId: type.id } });
+    if (issued > 0) {
+      throw new RuleError(
+        `"${type.name}" has ${issued} ${issued === 1 ? "ticket" : "tickets"} against it, so it cannot be removed. Reduce its quantity instead.`,
+      );
+    }
 
-  await prisma.ticketType.delete({ where: { id: type.id } });
-  return event.id;
+    await tx.ticketType.delete({ where: { id: type.id } });
+    return event.id;
+  });
 }
 
 export function publishBlockers(event: {
@@ -278,27 +329,30 @@ export function publishBlockers(event: {
 }
 
 export async function publishEvent(user: SessionUser, eventId: string) {
-  const event = await findOwnedEvent(user, eventId);
-  if (!event) {
-    throw new RuleError("That event does not exist.");
-  }
-  if (event.status === "cancelled") {
-    throw new RuleError("A cancelled event cannot be published.");
-  }
-  if (event.status === "published") {
+  // The seat counts the blockers read are read in the publishing transaction,
+  // so a quantity changed by another tab is seen before the status flips.
+  return prisma.$transaction(async (tx) => {
+    const event = await findEditableEvent(
+      user,
+      eventId,
+      tx,
+      "A cancelled event cannot be published.",
+    );
+    if (event.status === "published") {
+      return event.id;
+    }
+
+    const blockers = publishBlockers(event);
+    if (blockers.length > 0) {
+      throw new RuleError(blockers[0]);
+    }
+
+    await tx.event.update({
+      where: { id: event.id },
+      data: { status: "published" },
+    });
     return event.id;
-  }
-
-  const blockers = publishBlockers(event);
-  if (blockers.length > 0) {
-    throw new RuleError(blockers[0]);
-  }
-
-  await prisma.event.update({
-    where: { id: event.id },
-    data: { status: "published" },
   });
-  return event.id;
 }
 
 // BR-13: an event is cancelled, never deleted, because a used ticket has to
