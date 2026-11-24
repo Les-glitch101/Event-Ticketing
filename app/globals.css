@@ -305,6 +305,59 @@ code {
   font-size: 0.9rem;
 }
 
+/* Phone: the same links fold into a menu under the brand, so the header is one
+   tidy row instead of two or three wrapped ones. */
+.nav-toggle {
+  display: none;
+  padding: 0.35rem 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #ffffff;
+  cursor: pointer;
+}
+
+.nav-toggle-bar {
+  display: block;
+  width: 1.15rem;
+  height: 2px;
+  margin: 0.15rem auto;
+  border-radius: 2px;
+  background: var(--ink);
+}
+
+@media (max-width: 39.99rem) {
+  .nav-toggle {
+    display: block;
+  }
+
+  .nav {
+    display: none;
+  }
+
+  .nav.open {
+    display: flex;
+    flex-basis: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.45rem;
+    margin-top: 0.15rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--line);
+  }
+
+  .nav .btn {
+    text-align: left;
+  }
+
+  .nav .who {
+    padding: 0.15rem 0;
+  }
+
+  .nav form .btn {
+    width: 100%;
+  }
+}
+
 /* buttons */
 .btn {
   display: inline-block;
