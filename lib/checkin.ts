@@ -40,7 +40,7 @@ export function checkinWindow(startsAt: Date, endsAt: Date) {
   };
 }
 
-const TICKET_FIELDS = {
+export const TICKET_FIELDS = {
   id: true,
   code: true,
   status: true,
@@ -52,7 +52,7 @@ const TICKET_FIELDS = {
   event: { select: { title: true } },
 } as const;
 
-type ScannedTicket = {
+export type ScannedTicket = {
   id: string;
   code: string;
   status: string;
@@ -66,7 +66,7 @@ type ScannedTicket = {
 
 // The database row in the shape the shared decision takes, so the online scan
 // and the offline door answer from the same fields.
-function doorTicket(ticket: ScannedTicket): DoorTicket {
+export function doorTicket(ticket: ScannedTicket): DoorTicket {
   return {
     code: ticket.code,
     status: ticket.status,
@@ -79,16 +79,25 @@ function doorTicket(ticket: ScannedTicket): DoorTicket {
   };
 }
 
-function logAttempt(
+export function logAttempt(
   ticketId: string,
   scannedById: string,
   result: ScanOutcome,
   scannedAt: Date,
+  clientScanId?: string,
 ) {
   // Every scan against a real ticket leaves a row, refusals included, so the
   // organiser can see that the code was presented and why it was turned away.
+  // A replayed offline scan also carries the id the phone gave it, which is what
+  // stops a retried sync from counting the same admission twice.
   return prisma.checkIn.create({
-    data: { ticketId, scannedById, result, scannedAt },
+    data: {
+      ticketId,
+      scannedById,
+      result,
+      scannedAt,
+      clientScanId: clientScanId ?? null,
+    },
   });
 }
 

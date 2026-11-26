@@ -86,6 +86,13 @@ export const eventSchema = z.object({
     .trim()
     .min(3, "Where is it happening?")
     .max(120, "Keep the venue under 120 characters."),
+  // Required: the venue name alone does not tell anyone which door to use. The
+  // form offers a lookup, but a typed address is just as good.
+  location: z
+    .string()
+    .trim()
+    .min(3, "Enter the street address for the venue, or use Find address.")
+    .max(200, "Keep the location under 200 characters."),
   description: z
     .string()
     .trim()

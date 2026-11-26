@@ -5,6 +5,7 @@ export type TicketCard = {
   eventTitle: string;
   when: string;
   venue: string;
+  location: string | null;
   typeName: string;
   price: string;
   attendeeName: string;
@@ -106,6 +107,16 @@ export async function renderTicketCanvas(
   context.fillStyle = "#57606a";
   context.fillText(card.venue, WIDTH / 2, y + 6);
   y += 40;
+
+  // The same order as the ticket page and the emailed PDF: venue, then the
+  // street address, so a saved image still gets someone to the right door.
+  if (card.location) {
+    context.font = "20px system-ui, -apple-system, Segoe UI, sans-serif";
+    for (const line of wrap(context, card.location, WIDTH - 120)) {
+      context.fillText(line, WIDTH / 2, y + 4);
+      y += 28;
+    }
+  }
 
   context.fillStyle = "#1f2328";
   context.fillText(`${card.typeName} · ${card.price}`, WIDTH / 2, y + 6);

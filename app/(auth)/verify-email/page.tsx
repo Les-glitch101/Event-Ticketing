@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import { EmailSpamHint } from "@/components/email-hint";
 import { resendWaitSeconds } from "@/lib/email-verification";
 import { maskEmail } from "@/lib/otp";
 import { prisma } from "@/lib/prisma";
@@ -57,6 +58,8 @@ export default async function VerifyEmailPage({
         We sent a 6-digit code to {maskEmail(account.email)}. Enter it below to
         finish setting up your account.
       </p>
+
+      <EmailSpamHint />
 
       {send === "failed" ? (
         <p className="notice">

@@ -10,10 +10,17 @@ import {
   reserveTickets,
 } from "@/lib/booking";
 import { cancelMyTicket } from "@/lib/cancellation";
+import { formatMinutesLeft } from "@/lib/countdown";
 import type { BookingState } from "@/lib/booking-types";
 import { RuleError } from "@/lib/events";
 import { takeRateLimit } from "@/lib/rate-limit";
 import { emailTicketsByIds } from "@/lib/ticket-email";
+import {
+  noteTicketEmailSent,
+  releaseTicketEmailCooldown,
+  takeTicketEmailCooldown,
+  ticketEmailWaitSeconds,
+} from "@/lib/ticket-email-rules";
 import { bookingSchema, fieldErrorsFrom } from "@/lib/validation";
 
 export async function bookTicketsAction(
@@ -93,6 +100,11 @@ export async function payReservationAction(formData: FormData) {
   try {
     const result = await emailTicketsByIds(user.id, ticketIds);
     email = result.delivered ? "sent" : "preview";
+    // The purchase email counts as the first send, so "Email ticket again" waits
+    // fifteen minutes like any other resend.
+    for (const ticketId of ticketIds) {
+      noteTicketEmailSent(ticketId);
+    }
   } catch (error) {
     console.error(
       "Ticket email failed:",
@@ -150,11 +162,32 @@ export async function resendTicketEmailAction(formData: FormData) {
     redirect(`/tickets?problem=${encodeURIComponent(message)}`);
   }
 
+  // Fifteen minutes per ticket, on top of the attendee-wide cap: one ticket's
+  // email can be asked for, then has to wait, and another ticket is unaffected.
+  const wait = ticketEmailWaitSeconds(ticketId);
+  if (wait > 0) {
+    redirect(
+      `/tickets?problem=${encodeURIComponent(
+        `Wait ${formatMinutesLeft(wait)} before emailing this ticket again.`,
+      )}`,
+    );
+  }
+  const cooldown = takeTicketEmailCooldown(ticketId);
+  if (!cooldown.allowed) {
+    redirect(
+      `/tickets?problem=${encodeURIComponent(
+        `Wait ${formatMinutesLeft(cooldown.retryAfterSeconds)} before emailing this ticket again.`,
+      )}`,
+    );
+  }
+
   let resent: "sent" | "preview";
   try {
     const result = await emailTicketsByIds(user.id, [ticketId]);
     resent = result.delivered ? "sent" : "preview";
   } catch (error) {
+    // Nothing was sent, so the wait should not apply to the next attempt.
+    releaseTicketEmailCooldown(ticketId);
     // A cancelled or used ticket is a rule refusal the attendee can understand,
     // not a delivery failure, so it comes back with its own wording.
     if (error instanceof RuleError) {

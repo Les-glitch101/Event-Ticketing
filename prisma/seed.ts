@@ -95,6 +95,7 @@ async function main() {
       organiserId: sipho.id,
       title: "Jazz Night at the Lab",
       venue: "The Lab, Braamfontein",
+      location: "1 Juta Street, Braamfontein, Johannesburg",
       description:
         "Two sets from the campus jazz ensemble, with a bar and a courtyard between them.",
       startsAt: new Date("2026-11-21T17:00:00Z"),
@@ -109,6 +110,7 @@ async function main() {
       organiserId: sipho.id,
       title: "Campus 5-a-side Cup",
       venue: "Sports Hall, Westdene",
+      location: "23 Melville Avenue, Westdene, Johannesburg",
       description: "Eight teams, one afternoon, a trophy that has seen things.",
       startsAt: new Date("2026-11-29T07:00:00Z"),
       endsAt: new Date("2026-11-29T12:00:00Z"),
@@ -122,6 +124,7 @@ async function main() {
       organiserId: anele.id,
       title: "Ideas Festival 2026",
       venue: "Atrium, Main Campus",
+      location: "Corner Kingsway and University Road, Auckland Park",
       description:
         "Student talks, a build-off and three rooms of things that nearly worked.",
       startsAt: new Date("2026-12-04T08:00:00Z"),

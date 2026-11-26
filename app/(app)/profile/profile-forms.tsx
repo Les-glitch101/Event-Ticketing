@@ -10,6 +10,7 @@ import {
   submitStudentVerificationAction,
   updatePhoneAction,
 } from "@/lib/actions/profile";
+import { EmailSpamHint } from "@/components/email-hint";
 import { OTP_RESEND_SECONDS } from "@/lib/otp-rules";
 import type {
   ProfileState,
@@ -111,6 +112,8 @@ export function PhoneChangeCodeForm({
         <strong>{pendingPhone}</strong>. The new number is only saved once the
         code is entered.
       </p>
+
+      <EmailSpamHint />
 
       {previewCode ? (
         <p className="notice" role="status">
@@ -308,6 +311,8 @@ export function StudentEmailCodeForm({
         We sent a 6-digit code to <strong>{maskedEmail}</strong>. Enter it below
         to confirm the address. The card review only starts after this step.
       </p>
+
+      <EmailSpamHint />
 
       {previewCode ? (
         <p className="notice" role="status">

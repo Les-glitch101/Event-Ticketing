@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   discountCodeSchema,
+  eventSchema,
   passwordSchema,
   registerSchema,
 } from "@/lib/validation";
@@ -132,6 +133,36 @@ describe("registerSchema cell number", () => {
     expect(result.success).toBe(false);
     if (!result.success) {
       expect(result.error.issues[0].message).toContain("Enter your cell number");
+    }
+  });
+});
+
+describe("eventSchema location", () => {
+  const event = {
+    title: "Jazz Night",
+    venue: "The Lab, Braamfontein",
+    location: "1 Juta Street, Braamfontein",
+    description: "",
+    startsAt: "2026-12-01T19:00",
+    endsAt: "2026-12-01T23:00",
+    capacity: "50",
+  };
+
+  it("requires a street address, not just a venue name", () => {
+    const result = eventSchema.safeParse({ ...event, location: "" });
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues[0].message).toMatch(/street address/);
+    }
+  });
+
+  it("accepts a looked-up or typed address", () => {
+    const result = eventSchema.safeParse(event);
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.location).toBe("1 Juta Street, Braamfontein");
     }
   });
 });

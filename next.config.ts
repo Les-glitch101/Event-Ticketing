@@ -6,7 +6,7 @@ import os from "node:os";
 // rendered but never hydrated: every button on it does nothing. The machine's
 // current IPv4 addresses are allowed here, and DEV_ALLOWED_ORIGINS can add more
 // (comma separated, no ports).
-function lanAddresses() {
+function devOrigins() {
   const addresses = Object.values(os.networkInterfaces())
     .flat()
     .filter((entry) => entry && entry.family === "IPv4" && !entry.internal)
@@ -17,7 +17,11 @@ function lanAddresses() {
     .map((value) => value.trim())
     .filter(Boolean);
 
-  return [...new Set([...addresses, ...extra])];
+  // Setting this option replaces Next's own trust in "localhost", and that
+  // trust does not cover the loopback IP. Opened at http://127.0.0.1 the dev
+  // socket is refused, the page is never hydrated, and every button on it does
+  // nothing at all. Both loopback spellings are listed so that cannot happen.
+  return [...new Set(["127.0.0.1", "[::1]", ...addresses, ...extra])];
 }
 
 const isProduction = process.env.NODE_ENV === "production";
@@ -53,7 +57,7 @@ function contentSecurityPolicy() {
 }
 
 const nextConfig: NextConfig = {
-  allowedDevOrigins: lanAddresses(),
+  allowedDevOrigins: devOrigins(),
   // The framework header tells a scanner what the server runs; nothing needs it.
   poweredByHeader: false,
   async headers() {

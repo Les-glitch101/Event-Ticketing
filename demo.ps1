@@ -13,7 +13,9 @@ $port = 3000
 # This file sits in the project root next to demo.cmd.
 Set-Location $PSScriptRoot
 
-$listening = netstat -ano | Select-String "0\.0\.0\.0:$port\s"
+# Any listener on the port counts, including one bound only to 127.0.0.1 or
+# IPv6: Next would then fail to bind and quit a second after it started.
+$listening = netstat -ano | Select-String ":$port\s" | Select-String "LISTENING"
 if ($listening) {
   Write-Output ""
   Write-Output "Port $port is already in use, so the demo cannot start."
@@ -79,10 +81,32 @@ Write-Output ""
 
 $env:DEV_ALLOWED_ORIGINS = $domain
 
+$devExit = 0
+
 try {
   npm run dev -- -p $port
+  $devExit = $LASTEXITCODE
 } finally {
   Stop-Tunnel
   Write-Output ""
-  Write-Output "Demo stopped."
+  if ($devExit -ne 0) {
+    # The tunnel and the dev server are gone, so say why before the window
+    # closes: a silent close looks like the demo shutting itself down.
+    Write-Output "The app did not start (exit code $devExit), so the demo link above"
+    Write-Output "does not work. The tunnel has been stopped."
+    Write-Output ""
+    Write-Output "'npm run dev' runs 'prisma generate' first. That fails when another"
+    Write-Output "program still has the database engine file open: a dev server left"
+    Write-Output "running, Prisma Studio, or an earlier demo window that was closed"
+    Write-Output "instead of stopped with Ctrl+C. Close it, then try again."
+    Write-Output ""
+    Write-Output "To see the exact error, run this in the project folder:"
+    Write-Output "  npx prisma generate"
+  } else {
+    Write-Output "Demo stopped."
+  }
+}
+
+if ($devExit -ne 0) {
+  exit 1
 }

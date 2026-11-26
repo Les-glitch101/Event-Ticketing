@@ -1,3 +1,4 @@
+import { formatDate, sastDayWindow } from "@/lib/datetime";
 import { prisma } from "@/lib/prisma";
 import { recordRefund } from "@/lib/refunds";
 import type { SessionUser } from "@/lib/session";
@@ -29,6 +30,7 @@ export type EventInput = {
   startsAt: Date;
   endsAt: Date;
   capacity: number;
+  location: string;
 };
 
 export function listMyEvents(user: SessionUser) {
@@ -328,6 +330,78 @@ export function publishBlockers(event: {
   return blockers;
 }
 
+type VenueNeighbour = {
+  id: string;
+  title: string;
+  venue: string;
+  startsAt: Date;
+};
+
+// Two organisers rarely type a venue the same way, and the SQLite connector has
+// no case-insensitive comparison, so the match runs on one normalised form:
+// lowercase, punctuation read as a space. It cannot know that "Ellis Park,
+// Johannesburg" and "Coca-Cola Park" are the same place, which is why this
+// reports a likely clash rather than refusing the publish.
+function venueKey(venue: string) {
+  return venue
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+// ADP: the duplicate-listing check. The organiser is told that another listing
+// exists, not whose it is; an admin, who can already see every event, is told
+// the title.
+export function venueDayWarning(
+  event: { id: string; venue: string; startsAt: Date },
+  neighbours: VenueNeighbour[],
+  showTitles = false,
+): string | null {
+  const key = venueKey(event.venue);
+  const day = sastDayWindow(event.startsAt).start.getTime();
+
+  const matches = key
+    ? neighbours.filter(
+        (row) =>
+          row.id !== event.id &&
+          venueKey(row.venue) === key &&
+          sastDayWindow(row.startsAt).start.getTime() === day,
+      )
+    : [];
+
+  if (matches.length === 0) {
+    return null;
+  }
+
+  const listed =
+    matches.length === 1
+      ? "Another event is already listed"
+      : `${matches.length} other events are already listed`;
+  const when = `at ${event.venue} on ${formatDate(event.startsAt)}`;
+
+  return showTitles
+    ? `${listed} ${when}: ${matches.map((row) => `"${row.title}"`).join(", ")}. Cancel one of them if it is the same event.`
+    : `${listed} ${when}. Check that you are not selling the same event twice.`;
+}
+
+// One indexed day of other events; the venue comparison itself stays in the
+// rule above, which is also what the tests call.
+async function sameDayEvents(
+  event: { id: string; startsAt: Date },
+  db: Pick<typeof prisma, "event">,
+) {
+  const { start, end } = sastDayWindow(event.startsAt);
+
+  return db.event.findMany({
+    where: {
+      id: { not: event.id },
+      status: { not: "cancelled" },
+      startsAt: { gte: start, lt: end },
+    },
+    select: { id: true, title: true, venue: true, startsAt: true },
+  });
+}
+
 export async function publishEvent(user: SessionUser, eventId: string) {
   // The seat counts the blockers read are read in the publishing transaction,
   // so a quantity changed by another tab is seen before the status flips.
@@ -339,7 +413,7 @@ export async function publishEvent(user: SessionUser, eventId: string) {
       "A cancelled event cannot be published.",
     );
     if (event.status === "published") {
-      return event.id;
+      return { id: event.id, warning: null };
     }
 
     const blockers = publishBlockers(event);
@@ -347,11 +421,20 @@ export async function publishEvent(user: SessionUser, eventId: string) {
       throw new RuleError(blockers[0]);
     }
 
+    // Read in the publishing transaction, so a listing added between the page
+    // load and the button is still seen. Returned, never thrown: a warning must
+    // not become a blocker.
+    const warning = venueDayWarning(
+      event,
+      await sameDayEvents(event, tx),
+      user.role === "admin",
+    );
+
     await tx.event.update({
       where: { id: event.id },
       data: { status: "published" },
     });
-    return event.id;
+    return { id: event.id, warning };
   });
 }
 

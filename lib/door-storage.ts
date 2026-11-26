@@ -68,6 +68,12 @@ export function saveScan(scan: QueuedScan) {
   return run(SCANS, "readwrite", (store) => store.put(scan));
 }
 
+// Called once the server has answered for a scan, so what is left in the store
+// is exactly what still has to go up.
+export function deleteScan(clientScanId: string) {
+  return run(SCANS, "readwrite", (store) => store.delete(clientScanId));
+}
+
 export async function listScans(eventId: string): Promise<QueuedScan[]> {
   const scans = await run<QueuedScan[]>(SCANS, "readonly", (store) =>
     store.index("eventId").getAll(eventId),

@@ -28,7 +28,7 @@ const STATUS_LABEL: Record<string, string> = {
 
 type PageProps = {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ problem?: string }>;
+  searchParams: Promise<{ problem?: string; warning?: string }>;
 };
 
 export default async function ManageEventPage({
@@ -37,7 +37,7 @@ export default async function ManageEventPage({
 }: PageProps) {
   const user = await requireManager();
   const { id } = await params;
-  const { problem } = await searchParams;
+  const { problem, warning } = await searchParams;
 
   // BR-12: a scoped lookup, so another organiser's event is simply not found
   // rather than found and then refused.
@@ -66,6 +66,7 @@ export default async function ManageEventPage({
           <h1>{event.title}</h1>
           <p className="event-meta">
             {formatWhen(event.startsAt)} &middot; {event.venue}
+            {event.location ? <> &middot; {event.location}</> : null}
           </p>
         </div>
         <span className={`badge badge-${event.status}`}>
@@ -83,6 +84,14 @@ export default async function ManageEventPage({
       {problem ? (
         <p className="form-error" role="alert">
           {problem}
+        </p>
+      ) : null}
+
+      {/* Shown after a successful publish, because a duplicate listing is worth
+          saying out loud but is not grounds for refusing the publish. */}
+      {warning ? (
+        <p className="notice" role="status">
+          {warning}
         </p>
       ) : null}
 

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
+import { EmailSpamHint } from "@/components/email-hint";
 import { requireAttendee } from "@/lib/access";
 import { findReceipt } from "@/lib/booking";
 import { formatRand, formatWhen } from "@/lib/datetime";
@@ -82,6 +83,8 @@ export default async function ReceiptPage({
           &ldquo;Email ticket again&rdquo; from My tickets.
         </p>
       ) : null}
+
+      {email === "sent" ? <EmailSpamHint /> : null}
 
       <section className="panel">
         <div className="panel-head">

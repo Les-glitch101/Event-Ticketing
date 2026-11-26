@@ -27,6 +27,25 @@ describe("ticket page lookup (US-12)", () => {
     expect(found?.ticketType.name).toBe(type.name);
   });
 
+  it("carries the event location, so the page can show the address", async () => {
+    const organiser = await makeUser("organiser");
+    const attendee = await makeUser("attendee");
+    const event = await makeEvent(organiser, {
+      status: "published",
+      location: "1 Juta Street, Braamfontein",
+    });
+    const type = await makeType(event.id, { quantity: 5 });
+    const ticket = await makeTicket({
+      eventId: event.id,
+      ticketTypeId: type.id,
+      attendeeId: attendee.id,
+    });
+
+    const found = await findMyTicket(attendee, ticket.code);
+    expect(found?.event.venue).toBe("Test venue");
+    expect(found?.event.location).toBe("1 Juta Street, Braamfontein");
+  });
+
   it("does not find someone else's ticket, even with the right code", async () => {
     const organiser = await makeUser("organiser");
     const attendee = await makeUser("attendee");

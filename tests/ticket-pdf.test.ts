@@ -1,6 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { buildTicketPdf } from "@/lib/ticket-image";
+import {
+  buildTicketPdf,
+  renderTicketCanvas,
+  type TicketCard,
+} from "@/lib/ticket-image";
 
 // A JPEG never has to be readable for the container to be correct, so three
 // bytes stand in for the image. What matters here is the structure a PDF viewer
@@ -54,5 +58,81 @@ describe("ticket PDF (US-13)", () => {
     const body = text(buildTicketPdf(jpeg, 720, 1000));
     expect(body).toContain("/Width 720 /Height 1000");
     expect(body).toContain("/Length 4 >>\nstream\n");
+  });
+});
+
+// The canvas and its 2D context are browser objects, so the drawing is checked
+// against a recording stand-in: what matters is which lines are drawn and in
+// what order, not the pixels.
+const card: TicketCard = {
+  eventTitle: "Jazz Night at the Lab",
+  when: "Sat, 21 Nov, 19:00",
+  venue: "The Lab, Braamfontein",
+  location: "1 Juta Street, Braamfontein",
+  typeName: "Standard",
+  price: "R96",
+  attendeeName: "Thandi Mokoena",
+  code: "TIX7K4M9Q2XR",
+  qr: "data:image/png;base64,AAAA",
+};
+
+describe("ticket card image (US-13)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  async function drawnText(card: TicketCard) {
+    const drawn: { text: string; y: number }[] = [];
+    const context = {
+      fillStyle: "",
+      strokeStyle: "",
+      lineWidth: 0,
+      font: "",
+      textAlign: "",
+      fillRect() {},
+      strokeRect() {},
+      measureText: (text: string) => ({ width: text.length * 12 }),
+      fillText: (text: string, _x: number, y: number) => {
+        drawn.push({ text, y });
+      },
+      drawImage() {},
+    };
+    const canvas = { width: 0, height: 0, getContext: () => context };
+    vi.stubGlobal("document", { createElement: () => canvas });
+
+    class FakeImage {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(_value: string) {
+        this.onload?.();
+      }
+    }
+    vi.stubGlobal("Image", FakeImage);
+
+    await renderTicketCanvas(card);
+    return drawn;
+  }
+
+  it("draws the street address between the venue and the ticket type", async () => {
+    const drawn = await drawnText(card);
+    const find = (text: string) => drawn.find((line) => line.text === text);
+
+    const venue = find("The Lab, Braamfontein");
+    const location = find("1 Juta Street, Braamfontein");
+    const type = find("Standard · R96");
+
+    expect(location).toBeDefined();
+    expect(location!.y).toBeGreaterThan(venue!.y);
+    expect(location!.y).toBeLessThan(type!.y);
+  });
+
+  it("draws no address line for an event without one", async () => {
+    const drawn = await drawnText({ ...card, location: null });
+
+    expect(drawn.map((line) => line.text)).not.toContain(
+      "1 Juta Street, Braamfontein",
+    );
+    // The card still carries the venue, so nothing else went missing with it.
+    expect(drawn.map((line) => line.text)).toContain("The Lab, Braamfontein");
   });
 });

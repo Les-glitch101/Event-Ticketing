@@ -8,6 +8,7 @@ export type EventState = {
   fields?: {
     title?: string;
     venue?: string;
+    location?: string;
     description?: string;
     startsAt?: string;
     endsAt?: string;

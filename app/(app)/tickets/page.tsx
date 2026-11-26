@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { EmailSpamHint } from "@/components/email-hint";
+import { TicketResendButton } from "@/components/ticket-resend";
+
 import { requireAttendee } from "@/lib/access";
-import {
-  cancelTicketAction,
-  resendTicketEmailAction,
-} from "@/lib/actions/tickets";
+import { cancelTicketAction } from "@/lib/actions/tickets";
 import { formatRand, formatWhen } from "@/lib/datetime";
+import { ticketEmailWaitSeconds } from "@/lib/ticket-email-rules";
 import { listMyTickets } from "@/lib/tickets";
 
 export const dynamic = "force-dynamic";
@@ -72,12 +73,10 @@ function TicketCard({ ticket }: { ticket: Ticket }) {
       </p>
 
       {ticket.status === "valid" ? (
-        <form action={resendTicketEmailAction}>
-          <input type="hidden" name="ticketId" value={ticket.id} />
-          <button className="btn btn-quiet btn-small" type="submit">
-            Email ticket again
-          </button>
-        </form>
+        <TicketResendButton
+          ticketId={ticket.id}
+          waitSeconds={ticketEmailWaitSeconds(ticket.id)}
+        />
       ) : null}
 
       {ticket.status === "used" && ticket.checkedInAt ? (
@@ -125,6 +124,8 @@ export default async function MyTicketsPage({ searchParams }: PageProps) {
         </p>
       </header>
 
+      <EmailSpamHint />
+
       {cancelled ? (
         <p className="notice">
           Ticket {cancelled} is cancelled and the seat is back on sale.
@@ -140,7 +141,8 @@ export default async function MyTicketsPage({ searchParams }: PageProps) {
       {resent === "sent" ? (
         <p className="notice" role="status">
           The ticket PDF and calendar invite have been emailed to your account
-          address.
+          address. If it has not arrived in a few minutes, check your spam
+          folder.
         </p>
       ) : resent === "preview" ? (
         <p className="notice" role="status">

@@ -5,13 +5,14 @@ import {
   generateOtp,
   isOtpExpired,
   OTP_MAX_ATTEMPTS,
+  OTP_RESEND_SECONDS,
   OTP_TTL_MINUTES,
   secondsUntilResend,
 } from "@/lib/otp";
 import { prisma } from "@/lib/prisma";
 
 const CODE_COST = 10;
-const RESEND_SECONDS = 60;
+const RESEND_SECONDS = OTP_RESEND_SECONDS;
 
 export type PhoneChangeIssueResult = { preview: boolean };
 

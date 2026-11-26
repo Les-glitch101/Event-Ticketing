@@ -1,9 +1,8 @@
 # Audit backlog
 
 Everything found in the full-project audit, ordered so that each section can be
-worked top to bottom. Nothing here is committed yet; the tree already carries the
-sign-in limiter, student verification, generated-client hooks and the student
-review queue as uncommitted work.
+worked top to bottom. The fixes are committed on `main`; each entry keeps the
+reasoning so a later change can be judged against it.
 
 Legend: **bug** means a confirmed defect with a reproducible failure.
 **hardening** means the behaviour is correct but too easy to break.
@@ -314,14 +313,16 @@ Do not build these.
 | Discount codes | 1 day | **Built** | Percent and fixed amount, per-event unique code, max uses, expiry, active switch, organiser screen. Missing: an attendee cannot see why a code was refused beyond the generic booking error, and there is no admin-wide code view. |
 | Ticket emailed as a PDF | 1 day | **Built** | Hand-built PDF with a vector QR, HTML and text parts, `.ics` invite, preview mode without a provider. Missing: real provider delivery is untested (no key), and there is no bounce/failure queue. |
 | Simulated payment with Stripe test mode | 2 days | **Partly built** | The plan's *intent* is met by the simulated gateway: reference, receipt, per-ticket refund rows, no card form. Stripe test mode itself is **not** used — no webhook, no pending-until-confirmed state. |
-| Offline check-in that syncs | 3 days | **Partly built** | Stages 1–2 are in: an ECDSA-signed event bundle, a cached door at `/organiser/events/[id]/door` that admits with no network, one decision function shared with the server action, and an IndexedDB queue. Stage 3 (sync) is deliberately absent: scans stay on the phone as "waiting to sync", so there is no conflict rule for a code scanned on two devices. |
+| Offline check-in that syncs | 3 days | **Built** | An ECDSA-signed event bundle, a cached check-in page at `/organiser/events/[id]/checkin` that admits with no network, one decision function shared with the server action, an IndexedDB queue, and a sync through `/api/events/[id]/door-scans` that replays the queue. Every scan carries the id the phone gave it (unique in `check_ins`), so a retried batch admits once; a clash with another door keeps that door's time and is filed as a refusal. Not built: a bundle for an unpublished event, and any way to see a scan taken on another device without refreshing the bundle. |
 
 Optional next steps, only if there is time:
 
 - [ ] Stripe test-mode payment behind the existing `reserveTickets`/`payReservation` seam, with the booking left pending until confirmation
 - [ ] discount-code refusal messages surfaced on the booking form
-- [x] signed offline scan bundle (stages 1–2, 20 November)
-- [ ] sync path and conflict rules for a scan that arrives twice (stage 3)
+- [x] signed offline scan bundle (20 November)
+- [x] sync path and conflict rules for a scan that arrives twice (26 November):
+      a client scan id unique per device scan, each scan judged at the time it was
+      taken, and a clash filed as a refusal that keeps the first door's record
 
 ---
 
@@ -330,13 +331,21 @@ Optional next steps, only if there is time:
 Not defects, but claims the project cannot currently make.
 
 - [ ] camera scanner on a physical phone (only a synthetic stream has been tested)
-- [x] offline door in a production build at 390px, 20 November: the service
-      worker cached the door and every chunk it references, the page reloaded
-      with the network off and showed OFFLINE, `TIX7K4M9Q2XR` was admitted from
-      the cached bundle, a second submit was refused with the first time and
-      scanner, the page said "1 scan saved on this device, waiting to sync", and
-      the database afterwards still had the ticket `valid` with no check-in. The
-      online-again state after restoring the network was not re-confirmed.
+- [x] offline door in a production build at 390px, 20 November (the separate
+      `/door` page, since merged into `/checkin`): the service worker cached the
+      door and every chunk it references, the page reloaded with the network off
+      and showed OFFLINE, `TIX7K4M9Q2XR` was admitted from the cached bundle, a
+      second submit was refused with the first time and scanner, the page said
+      "1 scan saved on this device, waiting to sync", and the database afterwards
+      still had the ticket `valid` with no check-in. The online-again state was
+      not re-confirmed in that run.
+- [x] merged door, 26 November, production build in a headless browser: with the
+      connection cut the badge read Offline and the form stayed usable; an offline
+      reload showed the form rather than "Loading the saved tickets for this
+      door..." after `public/sw.js` was changed to store the page and its build
+      files as one verified set; restoring the connection returned it to Online
+      and reloaded cleanly. Not done: a real scan through this harness, and any
+      test on a physical phone.
 - [~] browser pass: signed in as the seeded attendee, admin and organiser and
       checked `/profile` (phone change end to end, cancel and prefill), `/admin`
       (both pager sections, page 2, links keeping the other page) and the

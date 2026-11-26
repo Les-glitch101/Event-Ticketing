@@ -30,6 +30,7 @@ function readEventForm(formData: FormData) {
   return {
     title: String(formData.get("title") ?? ""),
     venue: String(formData.get("venue") ?? ""),
+    location: String(formData.get("location") ?? ""),
     description: String(formData.get("description") ?? ""),
     startsAt: String(formData.get("startsAt") ?? ""),
     endsAt: String(formData.get("endsAt") ?? ""),
@@ -78,6 +79,7 @@ function parseEvent(
     value: {
       title: parsed.data.title,
       venue: parsed.data.venue,
+      location: parsed.data.location,
       description: parsed.data.description ? parsed.data.description : null,
       startsAt: startsAt as Date,
       endsAt: endsAt as Date,
@@ -246,8 +248,11 @@ export async function publishEventAction(formData: FormData) {
   const user = await requireManager();
   const eventId = String(formData.get("eventId") ?? "");
 
+  let warning: string | null = null;
   try {
-    await publishEvent(user, eventId);
+    // Advisory only: the event is live either way, so the page shows this
+    // afterwards rather than refusing the publish.
+    warning = (await publishEvent(user, eventId)).warning;
   } catch (error) {
     if (error instanceof RuleError) {
       redirect(
@@ -258,7 +263,11 @@ export async function publishEventAction(formData: FormData) {
   }
 
   revalidateEvent(eventId);
-  redirect(`/organiser/events/${eventId}`);
+  redirect(
+    warning
+      ? `/organiser/events/${eventId}?warning=${encodeURIComponent(warning)}`
+      : `/organiser/events/${eventId}`,
+  );
 }
 
 export async function cancelEventAction(formData: FormData) {

@@ -22,6 +22,14 @@ export function normaliseCode(raw: string) {
   return raw.toUpperCase().replace(/[^0-9A-Z]/g, "");
 }
 
+// The code as the ticket prints it: groups of four characters with a dash
+// between them. The box adds the dashes while typing, so a volunteer never has
+// to reach for one, and a pasted code is tidied the same way.
+export function formatCodeForTyping(raw: string) {
+  const clean = normaliseCode(raw).slice(0, 26);
+  return clean.match(/.{1,4}/g)?.join("-") ?? clean;
+}
+
 export function codeVariants(normalised: string) {
   const dashed = normalised.match(/.{1,4}/g)?.join("-") ?? normalised;
   return Array.from(new Set([normalised, dashed]));

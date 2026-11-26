@@ -183,7 +183,7 @@ JavaScript or editing the DOM changes nothing:
 | Email    | Valid shape, lowercased, unique across accounts             |
 | Cell     | South African mobile (06, 07 or 08), stored as `+27...`     |
 | Password | 10 to 72 characters, at least one letter and one number     |
-| Code     | Six digits, 10-minute life, five attempts, resend after 60 s |
+| Code     | Six digits, 10-minute life, five attempts, resend after 90 s |
 | Sign-in  | One message for a wrong email and a wrong password alike    |
 
 The last row is BR-14 in the plan: a failed sign-in never says which field was
@@ -194,14 +194,17 @@ wrong, so the form cannot be used to discover which addresses have accounts.
 Registration ends on `/verify-email`: a six-digit code is emailed to the address
 on the account, and the account is marked verified (`User.emailVerifiedAt`) only
 when the right code is entered. The code is stored as a bcrypt hash, expires
-after ten minutes, allows five wrong attempts, and can be resent after a minute;
+after ten minutes, allows five wrong attempts, and can be resent after 90 seconds;
 a new code replaces the old one, so an older email stops working. Until the
 address is confirmed, every app page redirects back to `/verify-email`, and
 booking or cancelling refuses an unverified attendee even if the request is
 posted directly. Accounts that existed before this change were marked verified
 by the migration, so the seeded accounts keep working.
 
-Delivery uses SendGrid's v3 Mail Send API from `lib/email.ts`. Add these to
+Delivery uses SendGrid's v3 Mail Send API from `lib/email.ts`. Every screen
+that says an email is on its way — a code, a ticket, a receipt — also reminds the
+person to check spam or junk, because a filtered message looks exactly like one
+that never arrived. Add these to
 `.env.local`:
 
 | Variable          | What it is                                          |
@@ -272,7 +275,7 @@ The status is `email_pending` until the attendee enters the code, then `pending`
 while an admin checks the card. Only after the email is confirmed does the
 submission join the review queue. A confirmed address can belong to
 only one account; the database enforces that with a unique index. The code expires after ten minutes, allows five attempts, and
-can be resent after a minute. With SendGrid unconfigured, `/profile` shows the
+can be resent after 90 seconds. With SendGrid unconfigured, `/profile` shows the
 code in a **Development only** panel and the server prints an email preview.
 
 The status moves through `unverified`, `email_pending`, `pending`, `verified`
@@ -311,7 +314,7 @@ information only and is never used to sign in, but a change is only applied
 after a six-digit code sent to the account email is entered: the pending number
 sits in `phone_changes` and the saved number stays as it was until then. The
 code expires after ten minutes, allows five attempts and can be replaced after
-a minute; asking for a different number replaces both the pending number and the
+90 seconds; asking for a different number replaces both the pending number and the
 code, so an older email stops working. While a change is waiting, "Use a
 different number" clears it and returns to the field with the number that was
 typed, so a mistyped digit can be fixed instead of being stuck on the code form;
@@ -367,6 +370,32 @@ Two decisions worth naming, because they look like holes until you see the plan:
   counts and check-in behave identically whoever is signed in; the only bypass
   is the ownership scope.
 
+## Fake or fraudulent events
+
+The app sells tickets for an event whose venue, date and capacity someone else has
+already agreed, so it cannot verify those facts. Trust rests on three controls it
+does own:
+
+- **Accounts are approved, not listings.** Self-registration creates attendees
+  only; an organiser account comes from the seed script or an admin promoting a
+  user at `/admin`. Nobody can sign up and start selling in the same minute.
+- **Cancelling refunds.** `cancelEventRecord` cancels the tickets, stops them at
+  the door, and writes a refund against every unused paid ticket (a used one is
+  recorded as an explicit no-refund). A complaint can be reversed, not just
+  acknowledged.
+- **Deactivation is immediate.** `setUserActive` ends every existing session on
+  its next request, because `findActiveUser` requires `isActive` and a matching
+  `sessionEpoch`, so a repeat offender is stopped rather than warned.
+
+Event-by-event admin review was considered and left out. A review step can only
+check the app's own data, and "the venue exists, nobody else has booked it that
+day, the capacity is plausible" is satisfied just as easily by a fake event at a
+real venue, so it would imply a verification the app cannot perform while gating
+every legitimate listing in the suite and the demo. The controls that actually
+deter fraud sit at the payment gateway, in settlement holdback, identity before
+payout and chargebacks, and the payment here is simulated, so listing fraud is
+latent rather than live until a gateway is wired in.
+
 ## Organiser screens
 
 Signed in as an organiser, `/organiser` lists only that organiser's events.
@@ -376,12 +405,24 @@ leaked, and the scoping happens in the query rather than on the page.
 | Screen     | Path                             | What it does                                              |
 | ---------- | -------------------------------- | --------------------------------------------------------- |
 | My events  | `/organiser`                     | Every event you own, split into Upcoming and Past, with status, seats allocated and sold. A past event links straight to its results |
-| New event  | `/organiser/events/new`          | Name, venue, times, capacity, description; saved as a draft |
+| New event  | `/organiser/events/new`          | Name, venue, location, times, capacity, description; saved as a draft |
 | Manage     | `/organiser/events/[id]`         | Ticket types, publish and cancel                          |
 | Edit       | `/organiser/events/[id]/edit`    | The same fields with the current values                   |
 
 The rules behind those screens live in `lib/events.ts`, not in the pages:
 
+- The location is required, and the New event form offers **Find address from
+venue**, which looks the venue up through OpenStreetMap's Nominatim service and
+fills the field in. A venue name is not an address: the search asks for the name
+with the country spelled out, then the name as typed, then without the
+institution or suburb it leads with, and scores what comes back. A hall beats a
+station of the same name, and a result that shares no word with the venue is
+dropped rather than filled in. When more than one real place matches, the form
+offers each address as a button instead of guessing. The result is an ordinary
+input the organiser can edit or replace, and a venue the service does not know
+leaves it to be typed. The requirement is enforced in the form, in the event
+rules and in the database column, which is `NOT NULL`; events saved before it was
+required were given their venue name as the address by the migration.
 - A ticket type's quantity is checked against the seats still unallocated, so
 the types can never add up to more than the capacity (BR-02). Every read that
 decides the rule sits in the same transaction as the write, including the
@@ -517,7 +558,10 @@ R120.00)`.
 - A mail failure never fails the payment. The receipt says whether the email
   was sent, printed as a development preview, or could not be sent.
 - **Email ticket again** on a My tickets card resends that one ticket, scoped by
-  attendee id inside the query, and the page reports the result.
+  attendee id inside the query, and the page reports the result. Each ticket can
+  be emailed once every fifteen minutes: the purchase email starts the wait, the
+  button counts it down in minutes, and a failed send does not start one. The
+  sixth email in ten minutes across all of one attendee's tickets is refused.
 
 ### Cancelling a ticket
 
@@ -539,8 +583,12 @@ and the ticket page. The rule lives in `lib/cancellation.ts`:
 
 ## Check-in
 
-`/organiser/events/[id]/checkin` is the door, linked from the manage screen of a
-published event. Staff type a code or scan it with the camera.
+`/organiser/events/[id]/checkin` is the only door, linked from the manage
+screen of a published event. Staff type a code or scan it with the camera. The
+page decides each scan on the device from a signed bundle, so the same screen
+works online and offline; there is no second offline page to open first. The
+old `/door` address redirects here, so an existing bookmark still lands on the
+door.
 
 - **US-15**: the code is normalised before lookup, so dashes, spaces and case do
   not matter. Both the bare and the dashed form are tried, which also covers the
@@ -564,11 +612,14 @@ Every scan against a real ticket is written to `check_ins` with its result, the
 account and the time. A code that was never issued is the one refusal with no log
 row, because the table requires a ticket to point at.
 
-One organiser is limited to sixty scans a minute per event, counted in
-`lib/checkin.ts` before the code is looked up. Refusals and unknown codes use the
-same budget, so a scripted client cannot flood the table, while a volunteer
-working a door at a few seconds a ticket never comes near it. A second event has
-its own budget.
+A direct scan through the server-side `scanTicket` function is limited to sixty
+a minute per organiser and event, counted in `lib/checkin.ts` before the code is
+looked up. Refusals and unknown codes use the same budget, so a scripted client
+cannot flood the table, while a volunteer working a door at a few seconds a
+ticket never comes near it. A second event has its own budget. The door page
+itself sends its scans as a queue through `/api/events/[id]/door-scans`, which is
+exempt from that interactive limit because an evening's scans arrive in one
+batch; the 200-scan batch cap is what bounds that path.
 
 ### Scanning with the camera
 
@@ -599,10 +650,13 @@ camera rather than failing silently.
 
 ### The offline door
 
-`/organiser/events/[id]/door`, linked from the check-in page of a published
-event, admits tickets with the network gone. This is a stretch build past the
-brief: the plan puts offline check-in out of scope, and what exists is stages 1
-and 2 of it — a signed bundle and a local queue. Sync is deliberately not built.
+The check-in page is also the offline door: the same `/organiser/events/[id]/checkin`
+admits tickets with the network gone. This is a stretch build past the brief:
+the plan puts offline check-in out of scope, and what exists is a signed bundle,
+a local queue and the sync that sends the queue back. A connection badge at the
+top of the page says Online or Offline; the saved-copy and session lines appear
+when the phone is offline, so the screen stays the check-in form the rest of the
+time.
 
 - **The bundle**: `GET /api/events/[id]/checkin-bundle` returns the event, its
 door window, the scanner and every `valid` or `used` ticket. It refuses a
@@ -618,19 +672,45 @@ unpublished one (409), and sends `cache-control: no-store`.
 the server action and the offline page call it, so the wording cannot drift.
   The server keeps the ownership check, the scan rate limit, the `check_ins`
   log and the conditional claim that makes two simultaneous scans safe.
-- **The cache**: `public/sw.js` (`door-v2`) caches door navigations
-  network-first and `/_next/static/*` cache-first, plus each asset the page
-  reports, because a partially cached build fails to hydrate offline. Nothing
-  else is cached, so the app is not silently served stale.
+- **The cache**: `public/sw.js` (`door-v5`) stores the check-in page and every
+  build file it names as one set from one build, and stores nothing at all if any
+  of them could not be fetched. That ordering is the point: a page saved without
+  its scripts paints and never hydrates, which is exactly the loading line with
+  no form under it. With a connection the server's own page is used, and the
+  saved copy answers after a short wait; a sign-in redirect, a captive portal or
+  an error page is never stored, so a bad connection cannot erase the door from
+  the phone. Build files are fetched while online and read from the cache only
+  when offline, so a rebuild cannot hand a live page the previous build's
+  scripts. Nothing else is cached, so the app is not silently served stale.
+- **Development builds**: `next dev` serves a development page whose client does
+  not take over from a saved copy, so an offline reload of the door is only
+  exercised by a built app (`npm run build` then `npm start`). Scanning with the
+  page already open works in either, because it runs from the saved bundle.
 - **The queue**: accepted scans are written to IndexedDB (`door`) with the
   bundle. A second scan of the same code is therefore refused offline with the
   first time and scanner, stored on the phone.
-- **The badge**: Online/Offline follows whether the last bundle fetch succeeded,
-  not `navigator.onLine`, because `onLine` stays true on a captive or dead LAN.
-- **Not built (stage 3)**: there is no sync. Scans stay on the phone marked
-  "waiting to sync" and the database is untouched, and there are no conflict
-  rules, so a scan taken online on another device is invisible until the bundle
-  is refreshed.
+- **The badge**: Online/Offline follows whether the last request to the server
+  succeeded, not `navigator.onLine`, because `onLine` stays true on a captive or
+  dead LAN.
+- **The offline session**: the door works from its saved copy for an hour after
+  the last real contact with the server (`lib/door-session.ts`) — a successful
+  bundle refresh or a successful scan sync both count, and the phone keeps that
+  time so an offline reload measures from it. While there is a connection the
+  bundle is fetched again every five minutes and on every `online` event, so the
+  line reports a recent contact instead of going stale while the phone is
+  online. Running past the hour never refuses a scan — a person at the door is
+  not sent away because the phone is offline — the page only says the copy is
+  older than an hour and due a refresh.
+- **Sync**: `POST /api/events/[id]/door-scans` replays what the phone kept,
+  with the event ownership check first. Every scan carries the id the phone gave
+  it (`check_ins.clientScanId`, unique), so a retried or duplicated batch cannot
+  admit the same person twice. Each scan is judged at the time it was taken, so
+  one inside the door's hours is not refused for syncing after them; a clash
+  with another door keeps that door's recorded time and is filed as a refusal
+  the organiser sees. A batch is at most 200 scans and is not subject to the
+  interactive sixty-a-minute scan limit. The page sends the queue when it
+  loads, when the phone says it is back online, after each admission and every
+  thirty seconds, because a phone does not always announce a connection.
 
 ## Dashboard
 
@@ -689,7 +769,7 @@ role, and the page redirects anyone else home rather than showing a 403.
 
 ## Tests
 
-`npm test` runs 225 tests across 26 files with Vitest. They use a separate SQLite
+`npm test` runs 267 tests across 28 files with Vitest. They use a separate SQLite
 file, `prisma/test.db`, rebuilt from the schema at the start of every run, so a
 test run can never touch `prisma/dev.db` or the seed data.
 
@@ -725,8 +805,10 @@ no-op.
 - **Offline door (stretch)**: the shared decision function admitting a valid
   ticket and refusing a cancelled one, a ticket for another event, a scan before
   opening and after closing, and an already used ticket with the first time and
-  name kept; and the bundle payload carrying only valid and used tickets, with
-  the door window derived from the event.
+  name kept; the bundle payload carrying only valid and used tickets, with the
+  door window derived from the event; and the sync replaying a queue, keeping a
+  duplicate out, filing a clash with another door and refusing a cancelled
+  ticket that was scanned offline.
 - **Camera (US-14)**: offered only in a secure context with a camera API, refused
   outside one, and the wording for a refused permission, a missing camera, a
   busy camera, an unexpected failure and a start that never answers — each of
@@ -781,7 +863,7 @@ and a cancelled ticket returning its seat.
   hold, and an unflagged type still bookable without student verification. The suite also covers the database-level student-email uniqueness, the atomic five-attempt cap under parallel guesses, the admin rejection reason and reviewer record, the paginated queue, image-signature detection, and HTML escaping in ticket email.
 - **Sign-in limits**: repeated wrong passwords still lock the account, while twelve successful sign-ins in a row do not consume the failure budget.
 - **One-time codes**: the same correct code submitted twice at the same moment is spent once for account email, student email and password reset, and the request that loses the race gets a result rather than a server error.
-- **Ticket email and resend**: only a valid ticket is emailed, a cancelled or used one is refused with a message rather than sending a code the door would reject, and the sixth resend in ten minutes is throttled while an ordinary retry still works.
+- **Ticket email and resend**: only a valid ticket is emailed, a cancelled or used one is refused with a message rather than sending a code the door would reject, and each ticket can be emailed once every fifteen minutes. The button counts that wait down in minutes, and the sixth email in ten minutes is still refused.
 - **Student queue**: a deactivated account is left out of the admin review queue and its count, so an admin is never asked to approve someone who can no longer sign in.
 - **Session invalidation**: a token signed before a password reset no longer resolves to the account, while a token issued afterwards does, and the stored password and session version change together.
 - **Contact number change**: the saved number stays put until the emailed code is entered, an expired code or the wrong one leaves it alone, asking for a different number replaces the pending one so the older code cannot apply, and a cancelled or expired change is dropped so the form starts over.
@@ -872,11 +954,12 @@ each one. In short:
   would not share them.
 - The camera needs a secure context; plain HTTP on a LAN address gets no camera
   at all, and the page says so.
-- Offline check-in stops at stages 1 and 2: a cached door that admits from a
-  signed bundle and queues the scan on the phone. There is no sync, no conflict
-  rule for a code scanned on two devices, and no way to take a bundle before the
-  event is published. The dashboard's scan list stops at 20 entries, which is the
-  US-21 requirement.
+- Offline check-in is a cached door that admits from a signed bundle, queues the
+  scan on the phone and syncs it when there is a connection. A scan taken online
+  on another device is only visible once the bundle is refreshed, a clash keeps
+  the door that recorded it first, and there is no way to take a bundle before
+  the event is published. The dashboard's scan list stops at 20 entries, which
+  is the US-21 requirement.
 - A user promoted to organiser loses access to their old tickets, because
   `/tickets` requires the attendee role.
 

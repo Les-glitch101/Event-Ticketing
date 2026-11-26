@@ -2,11 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { CheckinCountdown } from "@/components/checkin-countdown";
-import { CheckInForm } from "@/components/checkin-form";
+import { DoorClient } from "@/components/door-client";
 import { requireManager } from "@/lib/access";
-import { scanTicketAction } from "@/lib/actions/checkin";
-import { checkinStats, checkinWindow } from "@/lib/checkin";
+import { checkinWindow } from "@/lib/checkin";
 import { formatWhen } from "@/lib/datetime";
 import { findOwnedEvent } from "@/lib/events";
 
@@ -29,7 +27,6 @@ export default async function CheckInPage({ params }: PageProps) {
     notFound();
   }
 
-  const { used, issued } = await checkinStats(event.id);
   const { opensAt, closesAt } = checkinWindow(event.startsAt, event.endsAt);
   const now = new Date();
   const open = now >= opensAt && now <= closesAt;
@@ -55,20 +52,6 @@ export default async function CheckInPage({ params }: PageProps) {
         </span>
       </div>
 
-      <p className="event-meta">
-        {used} of {issued} tickets checked in
-      </p>
-
-      {event.status === "published" ? (
-        <p className="hint">
-          No signal at the door?{" "}
-          <Link href={`/organiser/events/${event.id}/door`}>
-            Open the offline door
-          </Link>{" "}
-          once while connected and it keeps working without a network.
-        </p>
-      ) : null}
-
       {event.status !== "published" ? (
         <section className="panel">
           <h2>Not open yet</h2>
@@ -78,31 +61,15 @@ export default async function CheckInPage({ params }: PageProps) {
               : "Publish the event before opening the door. A draft has no tickets to scan."}
           </p>
         </section>
-      ) : open ? (
-        <>
-          <section className="panel">
-            <h2>Scan a ticket</h2>
-            <p className="hint">
-              Scanning opens {formatWhen(opensAt)} and closes{" "}
-              {formatWhen(closesAt)}, two hours before the start and three hours
-              after the end.
-            </p>
-            <CheckInForm action={scanTicketAction} eventId={event.id} />
-          </section>
-
-          <p className="hint">
-            Every scan against a real ticket is logged with its result, so a
-            refused code can be traced back to a time and an account.
-          </p>
-        </>
-      ) : event.endsAt < now ? (
+      ) : now > closesAt ? (
         // A finished event never reopens. The dashboard is where its numbers
         // live, so that is the link offered instead of a door that cannot work.
         <section className="panel">
           <h2>This event has finished</h2>
           <p>
-            It ended on {formatWhen(event.endsAt)}, so check-in is closed for
-            good. Every ticket and scan is still on record on the dashboard.
+            It ended on {formatWhen(event.endsAt)}, and scanning closed at{" "}
+            {formatWhen(closesAt)}. Every ticket and scan is still on record on
+            the dashboard.
           </p>
           <div className="actions">
             <Link
@@ -114,24 +81,22 @@ export default async function CheckInPage({ params }: PageProps) {
           </div>
         </section>
       ) : (
-        // The door is shut, so there is nothing here to press. Offering the
-        // camera and the code box anyway made them look broken when every
-        // scan was refused; the times below say when they come back.
-        <section className="panel">
-          <h2>Scanning has not opened yet</h2>
-          <p>
-            The door opens at {formatWhen(opensAt)}, two hours before the start.
-          </p>
-          <p className="event-meta">
-            Scanning opens in{" "}
-            <CheckinCountdown opensAt={opensAt.toISOString()} />.
-          </p>
+        // One door for both cases. The page below decides on the device, so it
+        // keeps working when the signal drops; there is no separate offline
+        // door to find first. It also holds the countdown before the window
+        // opens, from the signed bundle's own times.
+        <>
+          <section className="panel">
+            <h2>Scan a ticket</h2>
+            <DoorClient eventId={event.id} />
+          </section>
+
           <p className="hint">
-            The code box and the camera appear while the door is open, from{" "}
-            {formatWhen(opensAt)} until {formatWhen(closesAt)}. A code typed
-            before then would only be refused, so the form is not shown.
+            Every scan against a real ticket is logged with its result, whether
+            it reaches the server straight away or with the queue, so a refused
+            code can be traced back to a time and an account.
           </p>
-        </section>
+        </>
       )}
     </main>
   );

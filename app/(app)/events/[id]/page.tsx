@@ -115,6 +115,12 @@ export default async function EventPage({ params, searchParams }: PageProps) {
           <dt>Venue</dt>
           <dd>{event.venue}</dd>
         </div>
+        {event.location ? (
+          <div>
+            <dt>Location</dt>
+            <dd>{event.location}</dd>
+          </div>
+        ) : null}
         <div>
           <dt>Seats</dt>
           <dd>

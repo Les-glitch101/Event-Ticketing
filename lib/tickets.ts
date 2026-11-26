@@ -40,6 +40,7 @@ export function findMyTicket(user: SessionUser, code: string) {
           id: true,
           title: true,
           venue: true,
+          location: true,
           startsAt: true,
           endsAt: true,
           status: true,

@@ -65,6 +65,7 @@ export type EmailTicket = {
   event: {
     title: string;
     venue: string;
+    location: string | null;
     startsAt: Date;
     endsAt: Date;
   };
@@ -182,6 +183,14 @@ export function buildTicketPdf(ticket: EmailTicket, attendeeName: string): Uint8
   for (const line of wrapText(ticket.event.venue, 12, false)) {
     content += pdfText("F1", 12, y, line);
     y -= 16;
+  }
+  // The address sits straight under the venue, the same order the ticket page
+  // and the email use, so a printed ticket still gets someone to the door.
+  if (ticket.event.location) {
+    for (const line of wrapText(ticket.event.location, 12, false)) {
+      content += pdfText("F1", 12, y, line);
+      y -= 16;
+    }
   }
 
   y -= 8;
@@ -317,7 +326,13 @@ export function buildCalendarInvite(ticket: EmailTicket): string {
     `DTSTART:${icsDate(ticket.event.startsAt)}`,
     `DTEND:${icsDate(ticket.event.endsAt)}`,
     `SUMMARY:${icsText(ticket.event.title)}`,
-    `LOCATION:${icsText(ticket.event.venue)}`,
+    // The address goes in the same field, so a calendar's map link lands on the
+    // right building rather than the campus gate.
+    `LOCATION:${icsText(
+      ticket.event.location
+        ? `${ticket.event.venue}, ${ticket.event.location}`
+        : ticket.event.venue,
+    )}`,
     `DESCRIPTION:${icsText(
       `${ticket.ticketType.name}, ticket ${ticket.code}. Paid ${formatRand(ticket.pricePaidCents)}.`,
     )}`,
@@ -356,6 +371,7 @@ export function buildTicketEmail(
     "",
     `When: ${formatWhen(event.startsAt)}`,
     `Where: ${event.venue}`,
+    ...(event.location ? [`Location: ${event.location}`] : []),
     `Paid: ${formatRand(totalCents)}`,
     "",
     ...tickets.map(
@@ -376,7 +392,7 @@ export function buildTicketEmail(
 
   const html = `<div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#1f2328;line-height:1.5">
   <h1 style="font-size:22px;margin:0 0 8px">${escapeHtml(event.title)}</h1>
-  <p style="margin:0 0 16px;color:#57606a">${formatWhen(event.startsAt)} · ${escapeHtml(event.venue)}</p>
+  <p style="margin:0 0 16px;color:#57606a">${formatWhen(event.startsAt)} · ${escapeHtml(event.venue)}${event.location ? ` · ${escapeHtml(event.location)}` : ""}</p>
   <p>Hi ${escapeHtml(attendeeName)}, your booking is confirmed.</p>
   <table style="border-collapse:collapse;width:100%;margin:16px 0">
     <thead><tr><th align="left">Ticket</th><th align="left">Paid</th><th align="left">Code</th></tr></thead>
@@ -420,6 +436,7 @@ export async function emailTicketsByIds(userId: string, ticketIds: string[]) {
         select: {
           title: true,
           venue: true,
+          location: true,
           startsAt: true,
           endsAt: true,
         },

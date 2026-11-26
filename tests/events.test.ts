@@ -10,7 +10,9 @@ import {
   removeTicketType,
   updateEvent,
   updateTicketType,
+  venueDayWarning,
 } from "@/lib/events";
+import { sastDayWindow } from "@/lib/datetime";
 import {
   makeEvent,
   makeTicket,
@@ -21,6 +23,15 @@ import {
 } from "./helpers";
 
 const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+
+// A fixed hour on a whole Johannesburg day. Fixtures built from "now plus seven
+// days" can sit either side of midnight depending on when the suite runs, which
+// is exactly the boundary the duplicate-listing check cares about.
+function sastSlot(daysAhead: number, hour: number) {
+  const { start } = sastDayWindow(new Date(Date.now() + daysAhead * DAY));
+  return new Date(start.getTime() + hour * HOUR);
+}
 
 beforeEach(async () => {
   await resetDb();
@@ -133,6 +144,7 @@ describe("capacity rule (BR-02)", () => {
       updateEvent(organiser, event.id, {
         title: event.title,
         venue: event.venue,
+        location: "12 Jollof Street, Braamfontein",
         description: null,
         startsAt: event.startsAt,
         endsAt: event.endsAt,
@@ -154,6 +166,7 @@ describe("capacity rule (BR-02)", () => {
       updateEvent(organiser, event.id, {
         title: event.title,
         venue: event.venue,
+        location: "12 Jollof Street, Braamfontein",
         description: null,
         startsAt: event.startsAt,
         endsAt: event.endsAt,
@@ -245,6 +258,7 @@ describe("organiser ownership (BR-12)", () => {
     await updateEvent(admin, event.id, {
       title: "Renamed by the admin",
       venue: event.venue,
+      location: "12 Jollof Street, Braamfontein",
       description: null,
       startsAt: event.startsAt,
       endsAt: event.endsAt,
@@ -253,6 +267,8 @@ describe("organiser ownership (BR-12)", () => {
 
     const after = await findOwnedEvent(admin, event.id);
     expect(after?.title).toBe("Renamed by the admin");
+    expect(after?.location).toBe("12 Jollof Street, Braamfontein");
+    expect(after?.location).toBe("12 Jollof Street, Braamfontein");
   });
 });
 
@@ -323,7 +339,10 @@ describe("publishing (US-05)", () => {
     expect(after?.status).toBe("published");
 
     // Publishing twice is a no-op, not an error: the second tab may be stale.
-    await expect(publishEvent(organiser, event.id)).resolves.toBe(event.id);
+    await expect(publishEvent(organiser, event.id)).resolves.toEqual({
+      id: event.id,
+      warning: null,
+    });
   });
 
   it("refuses to publish a cancelled event", async () => {
@@ -337,6 +356,123 @@ describe("publishing (US-05)", () => {
     await expect(publishEvent(organiser, event.id)).rejects.toThrow(
       /A cancelled event cannot be published/,
     );
+  });
+
+  // A duplicate listing is reported, never refused: the venue's own calendar is
+  // not something the app can see.
+  it("warns, but still publishes, when another event is at the venue that day", async () => {
+    const organiser = await makeUser("organiser");
+    const other = await makeUser("organiser");
+
+    const existing = await makeEvent(other, {
+      title: "Soweto Derby",
+      venue: "Coca-Cola Park",
+      startsAt: sastSlot(7, 19),
+      status: "published",
+    });
+    const event = await makeEvent(organiser, {
+      venue: "coca cola park",
+      startsAt: sastSlot(7, 9),
+    });
+    await makeType(event.id, { quantity: 5 });
+
+    const result = await publishEvent(organiser, event.id);
+
+    // The organiser is told something else is listed, not which event it is.
+    expect(result.warning).toMatch(
+      /^Another event is already listed at coca cola park on .+\. Check that you are not selling the same event twice\.$/,
+    );
+    expect(result.warning).not.toContain(existing.title);
+
+    const after = await findOwnedEvent(organiser, event.id);
+    expect(after?.status).toBe("published");
+  });
+
+  it("names the other event when an admin publishes", async () => {
+    const admin = await makeUser("admin");
+    const organiser = await makeUser("organiser");
+
+    const existing = await makeEvent(organiser, {
+      title: "Soweto Derby",
+      venue: "Coca-Cola Park",
+      startsAt: sastSlot(7, 19),
+    });
+    const event = await makeEvent(organiser, {
+      venue: "Coca-Cola Park",
+      startsAt: sastSlot(7, 15),
+    });
+    await makeType(event.id, { quantity: 5 });
+
+    const result = await publishEvent(admin, event.id);
+
+    expect(result.warning).toContain(`"${existing.title}"`);
+  });
+
+  it("stays quiet for another venue, another day, or a cancelled event", async () => {
+    const organiser = await makeUser("organiser");
+
+    await makeEvent(organiser, { venue: "Ellis Park", startsAt: sastSlot(7, 19) });
+    await makeEvent(organiser, {
+      venue: "Coca-Cola Park",
+      startsAt: sastSlot(8, 19),
+    });
+    await makeEvent(organiser, {
+      venue: "Coca-Cola Park",
+      startsAt: sastSlot(7, 19),
+      status: "cancelled",
+    });
+
+    const event = await makeEvent(organiser, {
+      venue: "Coca-Cola Park",
+      startsAt: sastSlot(7, 19),
+    });
+    await makeType(event.id, { quantity: 5 });
+
+    await expect(publishEvent(organiser, event.id)).resolves.toEqual({
+      id: event.id,
+      warning: null,
+    });
+  });
+
+  it("treats venue and day as one rule, without touching the database", () => {
+    const startsAt = new Date("2026-11-21T19:00:00+02:00");
+    const evening = {
+      id: "evening",
+      title: "Soweto Derby",
+      venue: "Coca-Cola Park",
+      startsAt,
+    };
+    const event = {
+      id: "matinee",
+      venue: "coca cola park",
+      startsAt: new Date("2026-11-21T09:00:00+02:00"),
+    };
+
+    const anonymous = venueDayWarning(event, [evening]);
+    expect(anonymous).toContain("coca cola park");
+    expect(anonymous).not.toContain("Soweto Derby");
+    expect(venueDayWarning(event, [evening], true)).toContain(
+      '"Soweto Derby"',
+    );
+
+    // Itself, another venue, and another day are all silent.
+    expect(venueDayWarning({ ...event, id: "evening" }, [evening])).toBeNull();
+    expect(
+      venueDayWarning(event, [{ ...evening, venue: "Ellis Park" }]),
+    ).toBeNull();
+    expect(
+      venueDayWarning(event, [
+        { ...evening, startsAt: new Date("2026-11-22T19:00:00+02:00") },
+      ]),
+    ).toBeNull();
+
+    // Several clashes still come back as one message to show.
+    expect(
+      venueDayWarning(event, [
+        evening,
+        { ...evening, id: "next", title: "Second show" },
+      ]),
+    ).toContain("2 other events");
   });
 });
 

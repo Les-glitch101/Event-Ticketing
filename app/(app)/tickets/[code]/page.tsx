@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { EmailSpamHint } from "@/components/email-hint";
 import { TicketDownload } from "@/components/ticket-download";
 import { requireAttendee } from "@/lib/access";
 import { cancelTicketAction } from "@/lib/actions/tickets";
@@ -95,6 +96,7 @@ export default async function TicketPage({ params }: PageProps) {
               eventTitle: ticket.event.title,
               when: formatWhen(ticket.event.startsAt),
               venue: ticket.event.venue,
+              location: ticket.event.location,
               typeName: ticket.ticketType.name,
               price: formatRand(ticket.pricePaidCents),
               attendeeName: user.name,
@@ -149,6 +151,8 @@ export default async function TicketPage({ params }: PageProps) {
         </p>
       ) : null}
 
+      <EmailSpamHint />
+
       <dl className="facts">
         <div>
           <dt>Event starts</dt>
@@ -158,6 +162,12 @@ export default async function TicketPage({ params }: PageProps) {
           <dt>Event ends</dt>
           <dd>{formatWhen(ticket.event.endsAt)}</dd>
         </div>
+        {ticket.event.location ? (
+          <div>
+            <dt>Location</dt>
+            <dd>{ticket.event.location}</dd>
+          </div>
+        ) : null}
         <div>
           <dt>Issued</dt>
           <dd>{formatWhen(ticket.issuedAt)}</dd>

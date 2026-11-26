@@ -72,6 +72,7 @@ const DAY = 24 * HOUR;
 type EventOverrides = {
   title: string;
   venue: string;
+  location: string;
   capacity: number;
   status: string;
   startsAt: Date;
@@ -89,6 +90,7 @@ export async function makeEvent(
       organiserId: organiser.id,
       title: overrides.title ?? `Test event ${nextId()}`,
       venue: overrides.venue ?? "Test venue",
+      location: overrides.location ?? "1 Test Street, Braamfontein",
       description: null,
       startsAt,
       endsAt: overrides.endsAt ?? new Date(startsAt.getTime() + 2 * HOUR),

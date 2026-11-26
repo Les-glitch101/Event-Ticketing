@@ -16,6 +16,7 @@ const ticket: EmailTicket = {
   event: {
     title: "Jazz Night, at the Lab",
     venue: "The Lab, Braamfontein",
+    location: null,
     startsAt: new Date("2026-11-21T17:00:00Z"),
     endsAt: new Date("2026-11-21T22:00:00Z"),
   },
@@ -51,6 +52,25 @@ describe("ticket PDF for email", () => {
     expect(body).toContain("TIX7K4M9Q2XR");
     expect(body).toContain("Thandi Mokoena");
     expect(body).toContain("STUDENT20");
+  });
+
+  it("prints the street address under the venue when the event has one", () => {
+    const located = {
+      ...ticket,
+      event: {
+        ...ticket.event,
+        location: "1 Juta Street, Braamfontein",
+      },
+    };
+
+    const body = pdfText(buildTicketPdf(located, "Thandi Mokoena"));
+    expect(body).toContain("The Lab, Braamfontein");
+    expect(body).toContain("1 Juta Street, Braamfontein");
+
+    // An event with no location prints no address block at all.
+    expect(pdfText(buildTicketPdf(ticket, "Thandi Mokoena"))).not.toContain(
+      "1 Juta Street",
+    );
   });
 
   it("centres every line and keeps the price line in plain ASCII", () => {
@@ -93,6 +113,20 @@ describe("calendar invite", () => {
     expect(ics).toContain("SUMMARY:Jazz Night\\, at the Lab");
     expect(ics).toContain("LOCATION:The Lab\\, Braamfontein");
   });
+
+  it("puts the street address in the location field when the event has one", () => {
+    const ics = buildCalendarInvite({
+      ...ticket,
+      event: {
+        ...ticket.event,
+        location: "1 Juta Street, Braamfontein",
+      },
+    });
+
+    expect(ics).toContain(
+      "LOCATION:The Lab\\, Braamfontein\\, 1 Juta Street\\, Braamfontein",
+    );
+  });
 });
 
 describe("ticket email", () => {
@@ -103,6 +137,7 @@ describe("ticket email", () => {
         ...ticket.event,
         title: 'Jazz <script>alert("x")</script>',
         venue: "The Lab & Bar",
+        location: "1 Juta Street & Co",
       },
     };
     const built = buildTicketEmail("<b>Thandi</b>", [unsafe]);
@@ -111,6 +146,8 @@ describe("ticket email", () => {
     expect(built.html).not.toContain("<b>Thandi</b>");
     expect(built.html).toContain("Jazz &lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;");
     expect(built.html).toContain("The Lab &amp; Bar");
+    expect(built.html).toContain("1 Juta Street &amp; Co");
+    expect(built.text).toContain("Location: 1 Juta Street & Co");
     expect(built.html).toContain("Hi &lt;b&gt;Thandi&lt;/b&gt;");
   });
 
@@ -120,6 +157,8 @@ describe("ticket email", () => {
     expect(built.subject).toBe("2 tickets for Jazz Night, at the Lab");
     expect(built.text).toContain(`Paid: ${formatRand(21_600)}`);
     expect(built.html).toContain(formatRand(21_600));
+    // No location line for an event that has no location set.
+    expect(built.text).not.toContain("Location:");
 
     const pdfs = built.attachments.filter(
       (file) => file.type === "application/pdf",

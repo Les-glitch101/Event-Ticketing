@@ -51,6 +51,35 @@ export function takeRateLimit(
   return { allowed: true, remaining: limit - current.count };
 }
 
+// Starts a window without spending anything, for a cooldown that should begin
+// the moment an email goes out rather than the first time someone asks again.
+export function noteRateLimit(
+  key: string,
+  limit: number,
+  windowMs: number,
+  now = Date.now(),
+) {
+  prune(now);
+  const current = buckets.get(key);
+  if (!current || current.resetAt <= now) {
+    buckets.set(key, { count: 1, resetAt: now + windowMs });
+  }
+}
+
+// How long the key has left, without changing it. Zero means the action would be
+// allowed now.
+export function rateLimitWaitSeconds(
+  key: string,
+  limit: number,
+  now = Date.now(),
+) {
+  const current = buckets.get(key);
+  if (!current || current.resetAt <= now || current.count < limit) {
+    return 0;
+  }
+  return Math.max(1, Math.ceil((current.resetAt - now) / 1000));
+}
+
 // A reservation can be handed back when the guarded action succeeds. Sign-in
 // reserves before the password check, then refunds the reservation on a correct
 // password, so successful logins do not consume the failure budget while a

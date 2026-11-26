@@ -42,6 +42,24 @@ export function parseSastDateTime(value: string): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+// The Johannesburg calendar day a moment falls in, as a half-open UTC range.
+// "Same day" means the day the organiser typed, not whatever day the server's
+// own time zone would put a late-evening event on.
+export function sastDayWindow(date: Date) {
+  const shifted = new Date(date.getTime() + SAST_OFFSET_MS);
+  const midnightUtc =
+    Date.UTC(
+      shifted.getUTCFullYear(),
+      shifted.getUTCMonth(),
+      shifted.getUTCDate(),
+    ) - SAST_OFFSET_MS;
+
+  return {
+    start: new Date(midnightUtc),
+    end: new Date(midnightUtc + 24 * 60 * 60 * 1000),
+  };
+}
+
 // BR-05: a ticket can be cancelled until 48 hours before the start. The cutoff
 // is a fixed offset rather than a calendar rule, so it needs no special cases.
 export const CANCELLATION_WINDOW_HOURS = 48;

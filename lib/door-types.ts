@@ -1,6 +1,7 @@
 // The shape of the signed bundle the door keeps on the phone, and the record it
 // stores in IndexedDB. Shared by the server that signs it, the browser that
 // verifies it and the page that renders it.
+import type { ScanOutcome } from "@/lib/checkin-types";
 export type DoorBundleTicket = {
   code: string;
   status: string;
@@ -51,4 +52,25 @@ export type QueuedScan = {
   code: string;
   scannedAt: string;
   result: "accepted";
+};
+
+// What the phone sends back and what the server answers with. The device's own
+// id travels with the scan so the server can recognise it on a retry.
+export type QueuedScanUpload = {
+  clientScanId: string;
+  code: string;
+  scannedAt: string;
+};
+
+export type DoorSyncOutcome = {
+  clientScanId: string;
+  // duplicate means the server had already applied this exact scan.
+  result: ScanOutcome | "duplicate";
+  message: string;
+};
+
+export type DoorSyncResponse = {
+  outcomes: DoorSyncOutcome[];
+  accepted: number;
+  refused: number;
 };

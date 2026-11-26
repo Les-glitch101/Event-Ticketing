@@ -128,6 +128,11 @@ model Event {
   organiserId String
   title       String
   venue       String
+  // Street address under the venue name: a hall can be one room in a campus,
+  // and an attendee needs to know which one before the night. Required in the
+  // column as well as the form; rows written before it was added were filled
+  // from the venue by the migration.
+  location    String
   description String?
   startsAt    DateTime
   endsAt      DateTime
@@ -286,6 +291,9 @@ model CheckIn {
   scannedById String
   scannedAt   DateTime @default(now())
   result      String
+  // The offline door's own id for the scan, written when the queue is replayed.
+  // Unique, so a sync that is retried cannot admit the same ticket twice.
+  clientScanId String? @unique
 
   ticket    Ticket @relation(fields: [ticketId], references: [id], onDelete: Restrict)
   scannedBy User   @relation(fields: [scannedById], references: [id], onDelete: Restrict)

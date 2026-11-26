@@ -51,6 +51,7 @@ export default async function EditEventPage({
           initial={{
             title: event.title,
             venue: event.venue,
+            location: event.location ?? "",
             description: event.description ?? "",
             startsAt: toLocalInputValue(event.startsAt),
             endsAt: toLocalInputValue(event.endsAt),

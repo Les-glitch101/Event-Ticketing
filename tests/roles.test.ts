@@ -24,6 +24,7 @@ beforeEach(async () => {
 const newEvent = {
   title: "A new event",
   venue: "A venue",
+  location: "1 Test Street, Braamfontein",
   description: null,
   startsAt: new Date(Date.now() + 7 * DAY),
   endsAt: new Date(Date.now() + 7 * DAY + 2 * 60 * 60 * 1000),

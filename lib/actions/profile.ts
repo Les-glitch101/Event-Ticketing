@@ -10,6 +10,7 @@ import {
   requestPhoneChange,
   verifyPhoneChange,
 } from "@/lib/phone-change";
+import { OTP_RESEND_SECONDS } from "@/lib/otp-rules";
 import { prisma } from "@/lib/prisma";
 import type {
   ProfileState,
@@ -269,7 +270,7 @@ export async function resendStudentEmailCodeAction(
     return {
       message: result.preview
         ? "Email is not set up here, so the new code was printed in the server terminal."
-        : "A new code is on its way. You can resend again in 60 seconds.",
+        : "A new code is on its way. You can resend again in 90 seconds.",
     };
   } catch (error) {
     if (error instanceof RuleError) {

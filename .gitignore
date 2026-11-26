@@ -38,3 +38,6 @@ my documentation/
 # local dev and tunnel logs
 .dev.log
 .cloudflared.log
+
+# raw evidence screenshots, captured locally for the documents
+artifacts/

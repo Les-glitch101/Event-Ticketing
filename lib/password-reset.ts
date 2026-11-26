@@ -1,13 +1,13 @@
 import bcrypt from "bcryptjs";
 
 import { sendEmail } from "@/lib/email";
-import { generateOtp, isOtpExpired } from "@/lib/otp";
+import { OTP_RESEND_SECONDS, generateOtp, isOtpExpired } from "@/lib/otp";
 import { prisma } from "@/lib/prisma";
 
 const CODE_COST = 10;
 const TTL_MINUTES = 15;
 const MAX_ATTEMPTS = 5;
-const RESEND_SECONDS = 60;
+const RESEND_SECONDS = OTP_RESEND_SECONDS;
 
 export type ResetIssueResult = { preview: boolean };
 

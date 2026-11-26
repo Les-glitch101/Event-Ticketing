@@ -25,3 +25,13 @@ export function formatTimeUntil(target: number, now = Date.now()) {
 
   return parts.join(" ") || "less than a minute";
 }
+
+// The ticket email cooldown is spoken in minutes, rounded up so a disabled
+// button never reads "0 minutes".
+export function formatMinutesLeft(seconds: number) {
+  const minutes = Math.ceil(seconds / 60);
+  if (minutes <= 0) {
+    return "less than a minute";
+  }
+  return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+}
