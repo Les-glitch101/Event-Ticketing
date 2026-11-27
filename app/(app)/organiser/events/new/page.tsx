@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { EventForm } from "@/components/event-form";
 import { requireManager } from "@/lib/access";
+import { savedBankAccount } from "@/lib/bank-accounts";
 import { createEventAction } from "@/lib/actions/events";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +13,8 @@ export const metadata: Metadata = {
 };
 
 export default async function NewEventPage() {
-  await requireManager();
+  const user = await requireManager();
+  const payout = await savedBankAccount(user.id);
 
   return (
     <main className="page">
@@ -25,6 +27,14 @@ export default async function NewEventPage() {
         This saves as a draft. Add ticket types on the next screen, then publish
         when the seats add up. Nothing is visible to attendees until you do.
       </p>
+
+      {payout || user.role !== "organiser" ? null : (
+        <p className="notice">
+          Add your payout banking details in{" "}
+          <Link href="/profile">your profile</Link> so a settlement has
+          somewhere to go. Sales can start without them; the payout cannot.
+        </p>
+      )}
 
       <div className="form-wrap">
         <EventForm

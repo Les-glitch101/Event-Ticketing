@@ -5,6 +5,12 @@ import { redirect } from "next/navigation";
 
 import { requireAttendee } from "@/lib/access";
 import {
+  requestBankDetails,
+  savedBankAccount,
+  type BankDetailsInput,
+} from "@/lib/bank-accounts";
+import { lastFour, type Payer } from "@/lib/bank-rules";
+import {
   payReservation,
   releaseReservation,
   reserveTickets,
@@ -21,7 +27,11 @@ import {
   takeTicketEmailCooldown,
   ticketEmailWaitSeconds,
 } from "@/lib/ticket-email-rules";
-import { bookingSchema, fieldErrorsFrom } from "@/lib/validation";
+import {
+  bankDetailsSchema,
+  bookingSchema,
+  fieldErrorsFrom,
+} from "@/lib/validation";
 
 export async function bookTicketsAction(
   _previous: BookingState,
@@ -64,16 +74,55 @@ export async function bookTicketsAction(
   redirect(`/checkout/${encodeURIComponent(reference)}`);
 }
 
-// The simulated gateway. It is a button, not a card form: no card details are
-// collected, and only the fixed test card's last four digits are recorded.
+// The simulated gateway. It debits a bank account rather than a card: the post
+// carries either the saved account or freshly typed details, and only the bank
+// and last four digits are recorded on the payment.
 export async function payReservationAction(formData: FormData) {
   const user = await requireAttendee();
   const reference = String(formData.get("reference") ?? "");
 
+  // The page posts either the saved account or freshly typed details. Both
+  // become a two-field snapshot; the account number itself is never kept.
+  let payer: Payer | null = null;
+  let typed: BankDetailsInput | null = null;
+
+  if (formData.get("useSaved") === "1") {
+    const saved = await savedBankAccount(user.id);
+    if (!saved) {
+      redirect(
+        `/checkout/${encodeURIComponent(reference)}?problem=${encodeURIComponent(
+          "Add your banking details before paying.",
+        )}`,
+      );
+    }
+    payer = { bankName: saved.bankName, accountLast4: saved.accountLast4 };
+  } else if (formData.get("bankName")) {
+    const parsed = bankDetailsSchema.safeParse({
+      bankName: String(formData.get("bankName") ?? ""),
+      accountHolder: String(formData.get("accountHolder") ?? ""),
+      accountNumber: String(formData.get("accountNumber") ?? ""),
+      branchCode: String(formData.get("branchCode") ?? ""),
+    });
+    if (!parsed.success) {
+      const message =
+        parsed.error.issues[0]?.message ?? "Check your banking details.";
+      redirect(
+        `/checkout/${encodeURIComponent(reference)}?problem=${encodeURIComponent(
+          message,
+        )}`,
+      );
+    }
+    typed = parsed.data;
+    payer = {
+      bankName: typed.bankName,
+      accountLast4: lastFour(typed.accountNumber),
+    };
+  }
+
   let ticketIds: string[];
   let alreadyPaid: boolean;
   try {
-    const result = await payReservation(user, reference);
+    const result = await payReservation(user, reference, payer);
     ticketIds = result.tickets.map((ticket) => ticket.id);
     alreadyPaid = result.alreadyPaid;
   } catch (error) {
@@ -90,8 +139,27 @@ export async function payReservationAction(formData: FormData) {
   revalidatePath(`/receipts/${reference}`);
   revalidatePath("/tickets");
 
+  // Asking to save the details is a separate step from paying: the payment
+  // has already committed, so a code that cannot be sent must not turn a
+  // successful purchase into an error page.
+  const saveRequested = formData.get("saveBank") === "1";
+  let bank: "sent" | "preview" | "failed" | null = null;
+  if (saveRequested && typed) {
+    try {
+      const result = await requestBankDetails(user.id, typed);
+      bank = result.preview ? "preview" : "sent";
+    } catch (error) {
+      console.error(
+        "Bank details confirmation failed:",
+        error instanceof Error ? error.message : error,
+      );
+      bank = "failed";
+    }
+  }
+  const bankQuery = bank ? `&bank=${bank}` : "";
+
   if (alreadyPaid) {
-    redirect(`/receipts/${encodeURIComponent(reference)}`);
+    redirect(`/receipts/${encodeURIComponent(reference)}${bankQuery}`);
   }
 
   // The payment is already committed, so a mail failure must not turn a
@@ -112,7 +180,9 @@ export async function payReservationAction(formData: FormData) {
     );
   }
 
-  redirect(`/receipts/${encodeURIComponent(reference)}?email=${email}`);
+  redirect(
+    `/receipts/${encodeURIComponent(reference)}?email=${email}${bankQuery}`,
+  );
 }
 
 // The explicit way out of a pending hold. It is a plain form post so it works
@@ -120,6 +190,9 @@ export async function payReservationAction(formData: FormData) {
 export async function releaseReservationAction(formData: FormData) {
   const user = await requireAttendee();
   const reference = String(formData.get("reference") ?? "");
+  // Only the two pages that draw a hold may ask to come back to themselves,
+  // so a posted value cannot turn this into a redirect to anywhere.
+  const returnToTickets = formData.get("returnTo") === "tickets";
 
   let eventId: string;
   try {
@@ -137,6 +210,10 @@ export async function releaseReservationAction(formData: FormData) {
   revalidatePath("/");
   revalidatePath(`/events/${eventId}`);
   revalidatePath(`/checkout/${reference}`);
+  revalidatePath("/tickets");
+  if (returnToTickets) {
+    redirect("/tickets?released=1");
+  }
   redirect(`/events/${eventId}?released=1`);
 }
 

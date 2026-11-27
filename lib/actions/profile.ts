@@ -3,6 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
+import {
+  cancelBankDetails,
+  confirmBankDetails,
+  pendingBankDetails,
+  requestBankDetails,
+  resendBankCode,
+  savedBankAccount,
+} from "@/lib/bank-accounts";
 import { RuleError } from "@/lib/events";
 import {
   cancelPhoneChange,
@@ -26,7 +34,12 @@ import {
   submitStudentCardAndEmail,
   verifyStudentEmailCode,
 } from "@/lib/student-verification";
-import { phoneSchema, studentEmailSchema } from "@/lib/validation";
+import {
+  bankDetailsSchema,
+  fieldErrorsFrom,
+  phoneSchema,
+  studentEmailSchema,
+} from "@/lib/validation";
 
 const PHONE_CHANGE_LIMIT = 5;
 const PHONE_CHANGE_WINDOW_MS = 15 * 60 * 1000;
@@ -145,6 +158,127 @@ export async function cancelPhoneChangeAction(formData: FormData) {
     .trim()
     .slice(0, 32);
   redirect(draft ? `/profile?draft=${encodeURIComponent(draft)}` : "/profile");
+}
+
+const BANK_CHANGE_LIMIT = 5;
+const BANK_CHANGE_WINDOW_MS = 15 * 60 * 1000;
+
+// Banking details are saved only after a code sent to the account email is
+// entered, for the same reason as a new cell number: a stolen session must
+// not be able to point someone's money at another account.
+export async function requestBankDetailsAction(
+  _previous: ProfileState,
+  formData: FormData,
+): Promise<ProfileState> {
+  const user = await getCurrentUser();
+  if (!user) {
+    redirect("/signin");
+  }
+  if (user.role === "admin") {
+    return {
+      error: "Admin accounts do not pay for or receive ticket money.",
+    };
+  }
+
+  const raw = {
+    bankName: String(formData.get("bankName") ?? ""),
+    accountHolder: String(formData.get("accountHolder") ?? ""),
+    accountNumber: String(formData.get("accountNumber") ?? ""),
+    branchCode: String(formData.get("branchCode") ?? ""),
+  };
+  const parsed = bankDetailsSchema.safeParse(raw);
+  if (!parsed.success) {
+    return { fieldErrors: fieldErrorsFrom(parsed.error.issues), fields: raw };
+  }
+
+  const limit = takeRateLimit(
+    `bank-change:${user.id}`,
+    BANK_CHANGE_LIMIT,
+    BANK_CHANGE_WINDOW_MS,
+  );
+  if (!limit.allowed) {
+    const minutes = Math.max(1, Math.ceil(limit.retryAfterSeconds / 60));
+    return {
+      error: `Too many code requests. Try again in about ${minutes} ${
+        minutes === 1 ? "minute" : "minutes"
+      }.`,
+      fields: raw,
+    };
+  }
+
+  try {
+    const result = await requestBankDetails(user.id, parsed.data);
+    revalidatePath("/profile");
+    return {
+      message: result.preview
+        ? "Email is not set up here, so the code was printed in the server terminal."
+        : `A code is on its way to ${user.email} to confirm the ${parsed.data.bankName} account.`,
+    };
+  } catch {
+    return {
+      error: "The code could not be sent. Check the details and try again.",
+      fields: raw,
+    };
+  }
+}
+
+export async function confirmBankDetailsAction(
+  _previous: ProfileState,
+  formData: FormData,
+): Promise<ProfileState> {
+  const user = await getCurrentUser();
+  if (!user) {
+    redirect("/signin");
+  }
+
+  const code = String(formData.get("code") ?? "").trim();
+  if (!/^\d{6}$/.test(code)) {
+    return { fieldErrors: { code: "Enter the 6-digit code from the email." } };
+  }
+
+  const result = await confirmBankDetails(user.id, code);
+  if (!result.ok) {
+    return { error: result.error };
+  }
+
+  revalidatePath("/profile");
+  redirect("/profile?bankSaved=1");
+}
+
+export async function resendBankCodeAction(
+  _previous: ProfileState,
+  _formData: FormData,
+): Promise<ProfileState> {
+  const user = await getCurrentUser();
+  if (!user) {
+    redirect("/signin");
+  }
+
+  try {
+    const result = await resendBankCode(user.id);
+    revalidatePath("/profile");
+    return {
+      message: result.preview
+        ? "Email is not set up here, so the new code was printed in the server terminal."
+        : "A new code is on its way. You can resend again in 90 seconds.",
+    };
+  } catch (error) {
+    if (error instanceof RuleError) {
+      return { error: error.message };
+    }
+    throw error;
+  }
+}
+
+export async function cancelBankDetailsAction(formData: FormData) {
+  const user = await getCurrentUser();
+  if (!user) {
+    redirect("/signin");
+  }
+
+  await cancelBankDetails(user.id);
+  revalidatePath("/profile");
+  redirect("/profile");
 }
 
 function readStudentCard(

@@ -3,6 +3,12 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { countEvents, countUsers } from "@/lib/admin";
+import {
+  bankDetailsWaitSeconds,
+  pendingBankDetails,
+  savedBankAccount,
+} from "@/lib/bank-accounts";
+import { maskAccount } from "@/lib/bank-rules";
 import { formatDate, formatWhen } from "@/lib/datetime";
 import { listMyEvents } from "@/lib/events";
 import { maskEmail } from "@/lib/otp";
@@ -18,6 +24,8 @@ import {
   type StudentVerificationStatus,
 } from "@/lib/student-verification";
 import { listMyTickets } from "@/lib/tickets";
+
+import { BankCodeForm, BankDetailsForm } from "@/components/bank-details-form";
 
 import {
   PhoneChangeCodeForm,
@@ -39,9 +47,9 @@ const ROLE_LABEL: Record<string, string> = {
 export default async function ProfilePage({
   searchParams,
 }: {
-  searchParams: Promise<{ draft?: string; phoneSaved?: string }>;
+  searchParams: Promise<{ bankSaved?: string; draft?: string; phoneSaved?: string }>;
 }) {
-  const { draft, phoneSaved } = await searchParams;
+  const { bankSaved, draft, phoneSaved } = await searchParams;
   const user = await getCurrentUser();
   if (!user) {
     redirect("/signin");
@@ -81,6 +89,19 @@ export default async function ProfilePage({
   // Written only when lib/email.ts took the development preview path.
   const phonePreviewCode =
     process.env.NODE_ENV === "production" ? null : (change?.previewCode ?? null);
+  const savedBank = await savedBankAccount(user.id);
+  const { pending: bankPending, expiredDropped: bankExpiredDropped } =
+    await pendingBankDetails(user.id);
+  const bankWaitSeconds = bankPending
+    ? await bankDetailsWaitSeconds(user.id)
+    : 0;
+  // The flag is only trusted while nothing new is waiting, for the same
+  // reason as the cell number: "saved" must describe the current details.
+  const bankSavedNotice = bankSaved === "1" && !bankPending;
+  const bankPreviewCode =
+    process.env.NODE_ENV === "production"
+      ? null
+      : (bankPending?.previewCode ?? null);
   const verified = Boolean(account?.emailVerifiedAt);
   const studentStatus = (account?.studentVerificationStatus ??
     STUDENT_STATUS.unverified) as StudentVerificationStatus;
@@ -196,6 +217,51 @@ export default async function ProfilePage({
               </>
             )}
           </section>
+
+          {admin ? null : (
+            <section className="panel">
+              <div className="panel-head">
+                <h2>{attendee ? "Payment account" : "Payout account"}</h2>
+                <span className="tag">
+                  {savedBank
+                    ? maskAccount(savedBank.bankName, savedBank.accountLast4)
+                    : "Not saved"}
+                </span>
+              </div>
+              <p className="hint">
+                {attendee
+                  ? "The bank account the simulated ticket debit comes from."
+                  : "Where a settlement would go once ticket sales close at the event's start."}{" "}
+                Only the last four digits are stored, and saving a change is
+                confirmed by a code sent to your account email.
+              </p>
+
+              {bankSavedNotice ? (
+                <p className="notice" role="status">
+                  Your banking details are saved.
+                </p>
+              ) : null}
+
+              {bankPending ? (
+                <BankCodeForm
+                  bankName={bankPending.bankName}
+                  accountLast4={bankPending.accountLast4}
+                  maskedEmail={maskEmail(user.email)}
+                  previewCode={bankPreviewCode}
+                  waitSeconds={bankWaitSeconds}
+                />
+              ) : (
+                <>
+                  {bankExpiredDropped ? (
+                    <p className="notice" role="status">
+                      The last code expired, so those details were not saved.
+                    </p>
+                  ) : null}
+                  <BankDetailsForm saved={savedBank} />
+                </>
+              )}
+            </section>
+          )}
 
           <section className="panel">
             <h2>Password</h2>

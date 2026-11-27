@@ -14,6 +14,8 @@ import {
 
 import { makeEvent, makeType, makeUser, prisma, resetDb } from "./helpers";
 
+const PAYER = { bankName: "FNB", accountLast4: "1234" };
+
 beforeEach(async () => {
   await resetDb();
 });
@@ -145,7 +147,7 @@ describe("unpaid holds", () => {
     await expect(releaseReservation(other, reference)).rejects.toThrow(
       /not found/,
     );
-    await payReservation(attendee, reference);
+    await payReservation(attendee, reference, PAYER);
     await expect(releaseReservation(attendee, reference)).rejects.toThrow(
       /already paid/,
     );
@@ -172,12 +174,12 @@ describe("request limits", () => {
 
     for (let attempt = 0; attempt < PAYMENT_RATE_LIMIT; attempt += 1) {
       await expect(
-        payReservation(attendee, `PAY-MISSING-${attempt}`),
+        payReservation(attendee, `PAY-MISSING-${attempt}`, PAYER),
       ).rejects.toThrow(/not found/);
     }
 
     await expect(
-      payReservation(attendee, "PAY-MISSING-AGAIN"),
+      payReservation(attendee, "PAY-MISSING-AGAIN", PAYER),
     ).rejects.toThrow(/Too many payment attempts/);
   });
 });
@@ -187,14 +189,18 @@ describe("simulated payment", () => {
     const { attendee, event, type } = await onSale();
     const { reference } = await reserveTickets(attendee, event.id, type.id, 2);
 
-    const result = await payReservation(attendee, reference);
+    const result = await payReservation(attendee, reference, PAYER);
 
     expect(result.alreadyPaid).toBe(false);
     expect(result.tickets).toHaveLength(2);
 
     const payment = await paymentFor(reference);
     expect(payment?.status).toBe("paid");
-    expect(payment?.cardLast4).toBe("4242");
+    // A simulated debit records the account it came from, not a card. Only
+    // the last four digits are stored.
+    expect(payment?.cardLast4).toBeNull();
+    expect(payment?.bankName).toBe("FNB");
+    expect(payment?.bankLast4).toBe("1234");
     expect(payment?.paidAt).toBeInstanceOf(Date);
 
     const tickets = await prisma.ticket.findMany({
@@ -210,7 +216,7 @@ describe("simulated payment", () => {
   it("shows a receipt with the reference, total and tickets", async () => {
     const { attendee, event, type } = await onSale();
     const { reference } = await reserveTickets(attendee, event.id, type.id, 1);
-    await payReservation(attendee, reference);
+    await payReservation(attendee, reference, PAYER);
 
     const receipt = await findReceipt(attendee, reference);
     expect(receipt?.reference).toBe(reference);
@@ -226,7 +232,7 @@ describe("simulated payment", () => {
 
     expect(await findCheckout(other, reference)).toBeNull();
     expect(await findReceipt(other, reference)).toBeNull();
-    await expect(payReservation(other, reference)).rejects.toThrow(
+    await expect(payReservation(other, reference, PAYER)).rejects.toThrow(
       /not found/,
     );
     expect(await prisma.ticket.count()).toBe(0);
@@ -236,8 +242,8 @@ describe("simulated payment", () => {
     const { attendee, event, type } = await onSale();
     const { reference } = await reserveTickets(attendee, event.id, type.id, 2);
 
-    const first = await payReservation(attendee, reference);
-    const second = await payReservation(attendee, reference);
+    const first = await payReservation(attendee, reference, PAYER);
+    const second = await payReservation(attendee, reference, PAYER);
 
     expect(first.tickets).toHaveLength(2);
     expect(second.alreadyPaid).toBe(true);
@@ -250,9 +256,9 @@ describe("simulated payment", () => {
     const { reference } = await reserveTickets(attendee, event.id, type.id, 2);
 
     const results = await Promise.allSettled([
-      payReservation(attendee, reference),
-      payReservation(attendee, reference),
-      payReservation(attendee, reference),
+      payReservation(attendee, reference, PAYER),
+      payReservation(attendee, reference, PAYER),
+      payReservation(attendee, reference, PAYER),
     ]);
 
     // Every post, including the losers, answers with the same paid tickets.
@@ -288,7 +294,7 @@ describe("simulated payment", () => {
     });
 
     expect((await findCheckout(attendee, reference))?.status).toBe("expired");
-    await expect(payReservation(attendee, reference)).rejects.toThrow(
+    await expect(payReservation(attendee, reference, PAYER)).rejects.toThrow(
       /expired/,
     );
     expect(await prisma.ticket.count()).toBe(0);
@@ -329,7 +335,7 @@ describe("discount codes with payment", () => {
     ).toBe(0);
     expect((await paymentFor(reference))?.totalCents).toBe(19_200);
 
-    await payReservation(attendee, reference);
+    await payReservation(attendee, reference, PAYER);
 
     expect(
       (await prisma.discountCode.findUnique({ where: { id: code.id } }))
@@ -373,7 +379,7 @@ describe("discount codes with payment", () => {
       data: { isActive: false },
     });
 
-    await expect(payReservation(attendee, reference)).rejects.toThrow(
+    await expect(payReservation(attendee, reference, PAYER)).rejects.toThrow(
       /switched off/,
     );
     expect((await paymentFor(reference))?.status).toBe("failed");
@@ -383,5 +389,34 @@ describe("discount codes with payment", () => {
     await expect(
       reserveTickets(other, event.id, type.id, 1),
     ).resolves.toHaveProperty("reference");
+  });
+});
+
+
+// The banking details are part of the payment rule, not only of the checkout
+// page: posting Pay without them must not spend the reservation.
+describe("paying without banking details", () => {
+  it("refuses and leaves the hold usable", async () => {
+    const { attendee, event, type } = await onSale();
+    const { reference } = await reserveTickets(attendee, event.id, type.id, 1);
+
+    await expect(payReservation(attendee, reference)).rejects.toThrow(
+      "Add your banking details before paying.",
+    );
+
+    const payment = await paymentFor(reference);
+    expect(payment?.status).toBe("pending");
+    expect(await prisma.ticket.count({ where: { eventId: event.id } })).toBe(0);
+  });
+
+  it("does not ask for an account on a free booking", async () => {
+    const { attendee, event, type } = await onSale(5, 0);
+    const { reference } = await reserveTickets(attendee, event.id, type.id, 1);
+
+    const paid = await payReservation(attendee, reference);
+
+    expect(paid.tickets).toHaveLength(1);
+    const payment = await paymentFor(reference);
+    expect(payment?.bankName).toBeNull();
   });
 });

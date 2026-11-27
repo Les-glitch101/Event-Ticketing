@@ -15,6 +15,8 @@ import type { SessionUser } from "@/lib/session";
 
 import { makeEvent, makeType, makeUser, prisma, resetDb } from "./helpers";
 
+const PAYER = { bankName: "FNB", accountLast4: "1234" };
+
 const CARD_IMAGE =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 const STUDENT_EMAIL = "student@ctutraining.co.za";
@@ -240,7 +242,7 @@ describe("student verification", () => {
       data: { studentVerificationStatus: "rejected" },
     });
 
-    await expect(payReservation(attendee, reference)).rejects.toThrow(
+    await expect(payReservation(attendee, reference, PAYER)).rejects.toThrow(
       /was not approved/,
     );
     expect(

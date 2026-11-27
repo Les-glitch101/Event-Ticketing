@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { SA_BANKS } from "@/lib/bank-rules";
 import { parseSastDateTime } from "@/lib/datetime";
 
 // Deliberately simple. The server checks the shape of the address; only a real
@@ -233,6 +234,32 @@ export const bookingSchema = z.object({
     .min(1, "Book at least one ticket.")
     .max(6, "A single booking is limited to 6 tickets."),
 });
+
+// A bank account is typed in full once, checked for shape here, and reduced
+// to its last four digits by lib/bank-accounts.ts. The list of banks is the
+// same one the select box renders, so the two cannot drift.
+export const bankDetailsSchema = z.object({
+  bankName: z.enum(SA_BANKS, { message: "Choose your bank." }),
+  accountHolder: z
+    .string()
+    .trim()
+    .min(2, "Enter the account holder's name.")
+    .max(80, "Keep the account holder's name under 80 characters."),
+  accountNumber: z
+    .string()
+    .trim()
+    .transform((value) => value.replace(/\s/g, ""))
+    .refine(
+      (value) => /^\d{6,13}$/.test(value),
+      "Use the account number's digits only, 6 to 13 of them.",
+    ),
+  branchCode: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "A branch code is six digits."),
+});
+
+export type BankDetailsSchemaInput = z.infer<typeof bankDetailsSchema>;
 
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type SignInInput = z.infer<typeof signInSchema>;

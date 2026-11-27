@@ -4,6 +4,8 @@ import { notFound, redirect } from "next/navigation";
 
 import { PayButton } from "@/components/pay-button";
 import { requireAttendee } from "@/lib/access";
+import { savedBankAccount } from "@/lib/bank-accounts";
+import { maskAccount, SA_BANKS } from "@/lib/bank-rules";
 import {
   payReservationAction,
   releaseReservationAction,
@@ -45,6 +47,7 @@ export default async function CheckoutPage({ params, searchParams }: PageProps) 
   const { reference } = await params;
   const { problem } = await searchParams;
   const user = await requireAttendee();
+  const saved = await savedBankAccount(user.id);
 
   const payment = await findCheckout(user, reference);
   if (!payment) {
@@ -179,33 +182,108 @@ export default async function CheckoutPage({ params, searchParams }: PageProps) 
         {open ? (
           <>
             <p className="hint">
-              This is a sandbox payment. No card details are collected, no money
-              moves, and only the test card&rsquo;s last four digits are stored
-              on the payment record.
+              This is a sandbox payment. No money moves: the account below is
+              used to simulate a debit, and only the last four digits of the
+              number are stored on the payment record.
             </p>
 
-            <dl className="facts">
-              <div>
-                <dt>Card</dt>
-                <dd>4242 4242 4242 4242</dd>
-              </div>
-              <div>
-                <dt>Expires</dt>
-                <dd>12/30</dd>
-              </div>
-              <div>
-                <dt>CVV</dt>
-                <dd>123</dd>
-              </div>
-            </dl>
-
             <div className="actions">
-              <form action={payReservationAction}>
+              <form action={payReservationAction} className="form">
                 <input
                   type="hidden"
                   name="reference"
                   value={payment.reference}
                 />
+
+                {payment.totalCents === 0 ? (
+                  <p className="hint">
+                    This booking is free, so there is nothing to debit and no
+                    account is needed.
+                  </p>
+                ) : saved ? (
+                  <>
+                    <input type="hidden" name="useSaved" value="1" />
+                    <p className="hint">
+                      Paying from{" "}
+                      <strong>
+                        {maskAccount(saved.bankName, saved.accountLast4)}
+                      </strong>{" "}
+                      ({saved.accountHolder}). Change it in{" "}
+                      <Link href="/profile">your profile</Link>.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="hint">
+                      Add the account you are paying from. Only the last four
+                      digits are kept.
+                    </p>
+                    <div className="field">
+                      <label htmlFor="bankName">Bank</label>
+                      <select id="bankName" name="bankName" defaultValue="" required>
+                        <option value="" disabled>
+                          Choose your bank
+                        </option>
+                        {SA_BANKS.map((bank) => (
+                          <option key={bank} value={bank}>
+                            {bank}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="field">
+                      <label htmlFor="accountHolder">Account holder's name</label>
+                      <input
+                        id="accountHolder"
+                        name="accountHolder"
+                        autoComplete="name"
+                        maxLength={80}
+                        required
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="accountNumber">Account number</label>
+                      <input
+                        id="accountNumber"
+                        name="accountNumber"
+                        inputMode="numeric"
+                        autoComplete="off"
+                        maxLength={13}
+                        pattern="\d{6,13}"
+                        required
+                      />
+                      <p className="hint">
+                        6 to 13 digits. Only the last four are kept.
+                      </p>
+                    </div>
+                    <div className="field">
+                      <label htmlFor="branchCode">Branch code</label>
+                      <input
+                        id="branchCode"
+                        name="branchCode"
+                        inputMode="numeric"
+                        maxLength={6}
+                        required
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="saveBank">
+                        <input
+                          id="saveBank"
+                          name="saveBank"
+                          type="checkbox"
+                          value="1"
+                        />{" "}
+                        Save these details to my profile
+                      </label>
+                      <p className="hint">
+                        We email a code to confirm them, and you can change
+                        them afterwards in your profile.
+                      </p>
+                    </div>
+                  </>
+                )}
+
                 <PayButton amountCents={payment.totalCents} />
               </form>
               <form action={releaseReservationAction}>

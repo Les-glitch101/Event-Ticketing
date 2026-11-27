@@ -201,13 +201,10 @@ export function StudentVerificationForm({
     studentInitialState,
   );
 
+  // React encodes the student card file itself when the action is a function,
+  // so there is no encType here: setting one only draws a console warning.
   return (
-    <form
-      action={formAction}
-      className="form"
-      encType="multipart/form-data"
-      noValidate
-    >
+    <form action={formAction} className="form" noValidate>
       {state.error ? (
         <p className="form-error" role="alert">
           {state.error}

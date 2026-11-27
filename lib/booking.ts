@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 
+import type { Payer } from "@/lib/bank-rules";
 import { RuleError } from "@/lib/events";
 import { prisma } from "@/lib/prisma";
 import { takeRateLimit } from "@/lib/rate-limit";
@@ -202,6 +203,46 @@ export function generatePaymentReference() {
   return `PAY-${randomBytes(5).toString("hex").toUpperCase()}`;
 }
 
+export type LiveHold = {
+  reference: string;
+  quantity: number;
+  totalCents: number;
+  expiresAt: Date;
+  event: { id: string; title: string; venue: string; startsAt: Date };
+  ticketType: { name: string };
+};
+
+// The reservations an attendee can still act on. A hold is a payment with no
+// ticket behind it, so leaving the checkout hides it everywhere else: this is
+// what lets the event page and My tickets offer the way back in, and the way
+// to free the seats without waiting for the timer.
+//
+// The timestamp decides, not the status. Nothing sweeps an abandoned
+// reservation, so a row can still read "pending" long after its fifteen
+// minutes and must not be offered as resumable.
+export async function liveHoldsFor(
+  attendeeId: string,
+  eventId?: string,
+): Promise<LiveHold[]> {
+  return prisma.payment.findMany({
+    where: {
+      attendeeId,
+      status: "pending",
+      expiresAt: { gt: new Date() },
+      ...(eventId ? { eventId } : {}),
+    },
+    orderBy: { expiresAt: "asc" },
+    select: {
+      reference: true,
+      quantity: true,
+      totalCents: true,
+      expiresAt: true,
+      event: { select: { id: true, title: true, venue: true, startsAt: true } },
+      ticketType: { select: { name: true } },
+    },
+  });
+}
+
 // Reserving writes no ticket. It records the quote and the reference, and holds
 // the seats until PAYMENT_HOLD_MINUTES have passed.
 export async function reserveTickets(
@@ -357,7 +398,11 @@ export async function reserveTickets(
 // the payment is claimed with a conditional update, and only then are the
 // tickets written. If any rule fails the whole thing rolls back and the
 // reservation is closed by the exported wrapper outside the transaction.
-async function payOnce(user: SessionUser, reference: string) {
+async function payOnce(
+  user: SessionUser,
+  reference: string,
+  payer: Payer | null,
+) {
   return prisma.$transaction(async (tx) => {
     const payment = await tx.payment.findFirst({
       where: { reference, attendeeId: user.id },
@@ -502,7 +547,12 @@ async function payOnce(user: SessionUser, reference: string) {
         status: "pending",
         expiresAt: { gt: now },
       },
-      data: { status: "paid", paidAt, cardLast4: "4242" },
+      data: {
+        status: "paid",
+        paidAt,
+        bankName: payer?.bankName ?? null,
+        bankLast4: payer?.accountLast4 ?? null,
+      },
     });
     if (claimed.count === 0) {
       const current = await tx.payment.findUnique({
@@ -538,9 +588,29 @@ async function payOnce(user: SessionUser, reference: string) {
   });
 }
 
-export async function payReservation(user: SessionUser, reference: string) {
+export async function payReservation(
+  user: SessionUser,
+  reference: string,
+  payer: Payer | null = null,
+) {
   if (user.role !== "attendee") {
     throw new RuleError("Only attendees can pay for tickets.");
+  }
+
+  // A paid booking records the account the debit came from. Checked before
+  // the payment transaction so a missing form leaves the hold usable instead
+  // of marking the reservation failed. A free booking needs no account.
+  if (payer === null) {
+    const reservation = await prisma.payment.findFirst({
+      where: { reference, attendeeId: user.id },
+      select: { totalCents: true, status: true },
+    });
+    if (!reservation) {
+      throw new RuleError("That reservation was not found.");
+    }
+    if (reservation.status === "pending" && reservation.totalCents > 0) {
+      throw new RuleError("Add your banking details before paying.");
+    }
   }
 
   enforceRateLimit(
@@ -550,17 +620,23 @@ export async function payReservation(user: SessionUser, reference: string) {
     "payment",
   );
 
-  return withPaymentLock(reference, () => settlePayment(user, reference));
+  return withPaymentLock(reference, () =>
+    settlePayment(user, reference, payer),
+  );
 }
 
-async function settlePayment(user: SessionUser, reference: string) {
+async function settlePayment(
+  user: SessionUser,
+  reference: string,
+  payer: Payer | null,
+) {
   // A second simultaneous post must never write a second set of tickets. The
   // conditional claim inside payOnce decides the single winner; the loser
   // reads the same paid row and returns its tickets. A SQLite write conflict
   // is retried once, then answered from the paid row if the winner committed.
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      return await payOnce(user, reference);
+      return await payOnce(user, reference, payer);
     } catch (error) {
       if (error instanceof PaymentAlreadyPaidError) {
         const existing = await paidResult(user, reference);

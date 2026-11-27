@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 
 type PageProps = {
   params: Promise<{ reference: string }>;
-  searchParams: Promise<{ email?: string }>;
+  searchParams: Promise<{ bank?: string; email?: string }>;
 };
 
 export default async function ReceiptPage({
@@ -23,7 +23,7 @@ export default async function ReceiptPage({
   searchParams,
 }: PageProps) {
   const { reference } = await params;
-  const { email } = await searchParams;
+  const { bank, email } = await searchParams;
   const user = await requireAttendee();
 
   const payment = await findReceipt(user, reference);
@@ -86,6 +86,24 @@ export default async function ReceiptPage({
 
       {email === "sent" ? <EmailSpamHint /> : null}
 
+      {bank === "sent" ? (
+        <p className="notice" role="status">
+          A code is on its way to save these banking details. Confirm it in{" "}
+          <Link href="/profile">your profile</Link>.
+        </p>
+      ) : bank === "preview" ? (
+        <p className="notice" role="status">
+          <strong>Development only.</strong> Email is not configured, so the
+          code to save your banking details was printed in the server terminal.
+        </p>
+      ) : bank === "failed" ? (
+        <p className="notice">
+          The payment went through, but the code to save your banking details
+          could not be sent. Add them again from{" "}
+          <Link href="/profile">your profile</Link>.
+        </p>
+      ) : null}
+
       <section className="panel">
         <div className="panel-head">
           <h2>
@@ -108,8 +126,12 @@ export default async function ReceiptPage({
             <dd>{payment.paidAt ? formatWhen(payment.paidAt) : "Paid"}</dd>
           </div>
           <div>
-            <dt>Card</dt>
-            <dd>Test card ending {payment.cardLast4 ?? "4242"}</dd>
+            <dt>{payment.bankName ? "Paid from" : "Card"}</dt>
+            <dd>
+              {payment.bankName
+                ? `${payment.bankName} •••• ${payment.bankLast4 ?? ""}`
+                : `Test card ending ${payment.cardLast4 ?? "4242"}`}
+            </dd>
           </div>
           <div>
             <dt>Billed to</dt>

@@ -3,8 +3,17 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { BookTicketForm } from "@/components/book-ticket-form";
-import { bookTicketsAction } from "@/lib/actions/tickets";
-import { activeHoldsByType, MAX_TICKETS_PER_BOOKING } from "@/lib/booking";
+import {
+  bookTicketsAction,
+  releaseReservationAction,
+} from "@/lib/actions/tickets";
+import {
+  activeHoldsByType,
+  liveHoldsFor,
+  MAX_TICKETS_PER_BOOKING,
+  PAYMENT_HOLD_MINUTES,
+} from "@/lib/booking";
+import { formatTimeUntil } from "@/lib/countdown";
 import { formatRand, formatWhen } from "@/lib/datetime";
 import { findPublicEvent, soldByType } from "@/lib/events";
 import { getCurrentUser } from "@/lib/session";
@@ -53,6 +62,11 @@ export default async function EventPage({ params, searchParams }: PageProps) {
   ]);
   const studentVerification =
     user?.role === "attendee" ? await getStudentVerification(user.id) : null;
+  // An unpaid reservation has no ticket behind it, so nothing else on this
+  // page shows it. Without this list a person who leaves the checkout has no
+  // way back to it and no way to free the seats before the hold runs out.
+  const holds =
+    user?.role === "attendee" ? await liveHoldsFor(user.id, event.id) : [];
   const soldTotal = [...sold.values()].reduce(
     (total, count) => total + count,
     0,
@@ -165,6 +179,55 @@ export default async function EventPage({ params, searchParams }: PageProps) {
           </table>
         </div>
       </section>
+
+      {holds.length > 0 ? (
+        <section className="panel">
+          <div className="panel-head">
+            <h2>Your seats are still held</h2>
+            <span className="tag">{PAYMENT_HOLD_MINUTES} minute hold</span>
+          </div>
+          <p className="hint">
+            Leaving the checkout does not give these seats back. They stay
+            yours until the hold runs out, so finish the payment or release
+            them now. One ticket is issued only after payment.
+          </p>
+          <ul className="event-list">
+            {holds.map((hold) => (
+              <li className="event-card" key={hold.reference}>
+                <div className="ticket-head">
+                  <h3>
+                    {hold.ticketType.name} &times; {hold.quantity}
+                  </h3>
+                  <span className="badge badge-draft">Awaiting payment</span>
+                </div>
+                <p className="event-meta">
+                  {formatRand(hold.totalCents)} &middot; held for another{" "}
+                  {formatTimeUntil(hold.expiresAt.getTime())}, until{" "}
+                  {formatWhen(hold.expiresAt)}
+                </p>
+                <div className="actions">
+                  <Link
+                    className="btn"
+                    href={`/checkout/${encodeURIComponent(hold.reference)}`}
+                  >
+                    Continue to payment
+                  </Link>
+                  <form action={releaseReservationAction}>
+                    <input
+                      type="hidden"
+                      name="reference"
+                      value={hold.reference}
+                    />
+                    <button className="btn btn-quiet" type="submit">
+                      Release seats now
+                    </button>
+                  </form>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <section className="panel">
         <h2>Reserve a ticket</h2>

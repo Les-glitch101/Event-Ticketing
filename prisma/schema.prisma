@@ -1,8 +1,10 @@
 // Event Ticketing with QR Check-in
-// Eleven tables: the five from the original plan plus discounts, payments,
-// refunds and the three one-time-code tables added later. SQLite has no enum
-// type, so the allowed values for role, status and result are enforced in
-// application code and documented in the README.
+// Fourteen tables: the five from the original plan plus discounts, payments,
+// refunds, the bank account and its verification, and the five one-time-code
+// tables added later (account email, password reset, student email, a pending
+// cell-number change and pending banking details). SQLite has no enum type, so
+// the allowed values for role, status and result are enforced in application
+// code and documented in the README.
 
 generator client {
   provider = "prisma-client-js"
@@ -46,6 +48,8 @@ model User {
   studentEmailVerification StudentEmailVerification?
   passwordReset           PasswordReset?
   phoneChange             PhoneChange?
+  bankAccount             BankAccount?
+  bankAccountVerification BankAccountVerification?
   payments                Payment[]          @relation("PaymentAttendee")
   studentReviewedBy       User?              @relation("StudentReviewer", fields: [studentReviewedById], references: [id], onDelete: SetNull)
   studentReviews          User[]             @relation("StudentReviewer")
@@ -189,6 +193,10 @@ model Payment {
   // pending | paid | expired | failed | released
   status         String    @default("pending")
   cardLast4      String?
+  // Snapshot of the account the simulated debit came from. Only the last
+  // four digits are ever stored, on the payment and in bank_accounts.
+  bankName       String?
+  bankLast4      String?
   createdAt      DateTime  @default(now())
   expiresAt      DateTime
   paidAt         DateTime?
@@ -300,4 +308,43 @@ model CheckIn {
 
   @@index([ticketId])
   @@map("check_ins")
+}
+
+// The account a person pays from (attendee) or is paid into (organiser).
+// Only the last four digits of the number are kept: the simulation never
+// needs the rest, and storing it would be a liability with no benefit.
+model BankAccount {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  bankName      String
+  accountHolder String
+  accountLast4  String
+  branchCode    String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("bank_accounts")
+}
+
+// A set of details waiting for the emailed code. One per account, replaced
+// when the person asks again; confirming copies it into bank_accounts and
+// deletes this row, so a code cannot be spent twice.
+model BankAccountVerification {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  bankName      String
+  accountHolder String
+  accountLast4  String
+  branchCode    String
+  codeHash      String
+  previewCode   String?
+  attempts      Int      @default(0)
+  expiresAt     DateTime
+  createdAt     DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("bank_account_verifications")
 }

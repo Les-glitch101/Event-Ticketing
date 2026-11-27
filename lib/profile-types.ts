@@ -7,6 +7,10 @@ export type ProfileState = {
   fieldErrors?: Record<string, string>;
   fields?: {
     phone?: string;
+    bankName?: string;
+    accountHolder?: string;
+    accountNumber?: string;
+    branchCode?: string;
   };
   message?: string;
 };

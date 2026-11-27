@@ -3,8 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { requireManager } from "@/lib/access";
+import { savedBankAccount } from "@/lib/bank-accounts";
 import { eventDashboard } from "@/lib/dashboard";
 import { formatRand, formatWhen } from "@/lib/datetime";
+import { payoutSummary } from "@/lib/payouts";
 import { RuleError } from "@/lib/events";
 
 export const dynamic = "force-dynamic";
@@ -49,6 +51,28 @@ export default async function DashboardPage({ params }: PageProps) {
     types,
   } = data;
   const checkedInPercent = sold === 0 ? 0 : Math.round((checkedIn / sold) * 100);
+
+  // Sales close when the event starts, so that is the settlement point. The
+  // account belongs to the organiser, whoever is reading the page.
+  const payoutAccount = await savedBankAccount(event.organiserId);
+  const payout = payoutSummary({
+    startsAt: event.startsAt,
+    revenueCents,
+    refundedCents,
+    hasAccount: Boolean(payoutAccount),
+  });
+  const payoutLabel =
+    payout.state === "released"
+      ? "Released"
+      : payout.state === "holding"
+        ? "Holding"
+        : "No account";
+  const payoutBadge =
+    payout.state === "released"
+      ? "badge badge-open"
+      : payout.state === "holding"
+        ? "badge badge-draft"
+        : "badge badge-cancelled";
 
   return (
     <main className="page">
@@ -159,6 +183,52 @@ export default async function DashboardPage({ params }: PageProps) {
             ) : null}
           </table>
         </div>
+      </section>
+
+      <section className="panel">
+        <div className="panel-head">
+          <h2>Payout</h2>
+          <span className={payoutBadge}>{payoutLabel}</span>
+        </div>
+
+        {payout.state === "no_account" ? (
+          <>
+            <p>
+              There is no payout account yet, so a settlement has nowhere to
+              go. The organiser adds one in their profile; sales can carry on
+              in the meantime.
+            </p>
+            <div className="actions">
+              {user.role === "admin" ? null : (
+                <Link className="btn" href="/profile">
+                  Add payout details
+                </Link>
+              )}
+            </div>
+          </>
+        ) : payout.state === "holding" ? (
+          <p>
+            {formatRand(payout.amountCents)} is held until sales close at{" "}
+            {formatWhen(event.startsAt)}, when it would be released to{" "}
+            {payoutAccount
+              ? `${payoutAccount.bankName} account ending ${payoutAccount.accountLast4}`
+              : "your account"}. Refunds are already taken off.
+          </p>
+        ) : (
+          <p>
+            {formatRand(payout.amountCents)} was released to{" "}
+            {payoutAccount
+              ? `${payoutAccount.bankName} account ending ${payoutAccount.accountLast4}`
+              : "your account"}{" "}
+            when sales closed on {formatWhen(event.startsAt)}. Refunds are
+            already taken off.
+          </p>
+        )}
+
+        <p className="hint">
+          Simulated settlement: the figures are what would move, and no money
+          does.
+        </p>
       </section>
 
       <section className="panel">

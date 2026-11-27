@@ -26,6 +26,7 @@ export type RecentScan = {
 export type Dashboard = {
   event: {
     id: string;
+    organiserId: string;
     title: string;
     venue: string;
     startsAt: Date;
@@ -132,6 +133,7 @@ export async function eventDashboard(
   return {
     event: {
       id: event.id,
+      organiserId: event.organiserId,
       title: event.title,
       venue: event.venue,
       startsAt: event.startsAt,

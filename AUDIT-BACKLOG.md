@@ -258,7 +258,7 @@ stops at T-22. README and the technical report say 220 across 26 files.
 
 The plan keeps its T-22 table as the week-1 baseline and now says so: the
 introduction states that every planned case is still covered, that the delivered
-suite is 225 tests across 26 files as at 20 November 2026, and points at section
+suite is 289 tests across 32 files as at 27 November 2026, and points at section
 8 of the technical report for the per-file breakdown. Replacing the table with
 197 extra rows would misrepresent what was planned.
 

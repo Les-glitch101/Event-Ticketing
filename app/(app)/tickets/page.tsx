@@ -5,7 +5,12 @@ import { EmailSpamHint } from "@/components/email-hint";
 import { TicketResendButton } from "@/components/ticket-resend";
 
 import { requireAttendee } from "@/lib/access";
-import { cancelTicketAction } from "@/lib/actions/tickets";
+import {
+  cancelTicketAction,
+  releaseReservationAction,
+} from "@/lib/actions/tickets";
+import { liveHoldsFor } from "@/lib/booking";
+import { formatTimeUntil } from "@/lib/countdown";
 import { formatRand, formatWhen } from "@/lib/datetime";
 import { ticketEmailWaitSeconds } from "@/lib/ticket-email-rules";
 import { listMyTickets } from "@/lib/tickets";
@@ -30,7 +35,12 @@ const STATUS_CLASS: Record<string, string> = {
 
 type Ticket = Awaited<ReturnType<typeof listMyTickets>>[number];
 type PageProps = {
-  searchParams: Promise<{ cancelled?: string; problem?: string; resent?: string }>;
+  searchParams: Promise<{
+    cancelled?: string;
+    problem?: string;
+    released?: string;
+    resent?: string;
+  }>;
 };
 
 function TicketCard({ ticket }: { ticket: Ticket }) {
@@ -106,8 +116,11 @@ function TicketCard({ ticket }: { ticket: Ticket }) {
 
 export default async function MyTicketsPage({ searchParams }: PageProps) {
   const user = await requireAttendee();
-  const { cancelled, problem, resent } = await searchParams;
+  const { cancelled, problem, released, resent } = await searchParams;
   const tickets = await listMyTickets(user);
+  // A reservation has no ticket yet, so it would otherwise be invisible
+  // here until the hold expired and the seats went back on sale.
+  const holds = await liveHoldsFor(user.id);
 
   const now = new Date();
   const upcoming = tickets.filter((ticket) => ticket.event.startsAt >= now);
@@ -132,6 +145,12 @@ export default async function MyTicketsPage({ searchParams }: PageProps) {
         </p>
       ) : null}
 
+      {released === "1" ? (
+        <p className="notice">
+          Seats released. Nothing was charged, and they can be booked again.
+        </p>
+      ) : null}
+
       {problem ? (
         <p className="form-error" role="alert">
           {problem}
@@ -151,7 +170,51 @@ export default async function MyTicketsPage({ searchParams }: PageProps) {
         </p>
       ) : null}
 
-      {tickets.length === 0 ? (
+      {holds.length > 0 ? (
+        <>
+          <h2 className="section-title">Waiting for payment</h2>
+          <ul className="event-list">
+            {holds.map((hold) => (
+              <li className="event-card" key={hold.reference}>
+                <div className="ticket-head">
+                  <h3>{hold.event.title}</h3>
+                  <span className="badge badge-draft">Awaiting payment</span>
+                </div>
+                <p className="event-meta">
+                  {hold.ticketType.name} &times; {hold.quantity} &middot;{" "}
+                  {formatRand(hold.totalCents)}
+                </p>
+                <p className="event-meta">
+                  No ticket yet: these seats are held for another{" "}
+                  {formatTimeUntil(hold.expiresAt.getTime())}, until{" "}
+                  {formatWhen(hold.expiresAt)}.
+                </p>
+                <div className="actions">
+                  <Link
+                    className="btn"
+                    href={`/checkout/${encodeURIComponent(hold.reference)}`}
+                  >
+                    Continue to payment
+                  </Link>
+                  <form action={releaseReservationAction}>
+                    <input
+                      type="hidden"
+                      name="reference"
+                      value={hold.reference}
+                    />
+                    <input type="hidden" name="returnTo" value="tickets" />
+                    <button className="btn btn-quiet" type="submit">
+                      Release seats now
+                    </button>
+                  </form>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+
+      {tickets.length === 0 && holds.length === 0 ? (
         <section className="panel">
           <h2>No tickets yet</h2>
           <p>

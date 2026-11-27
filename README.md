@@ -19,9 +19,13 @@ simulated refund, phone check-in with a camera scanner and a typed-code
 fallback, the per-event dashboard and the admin screens. Discount codes, emailed PDF tickets with a
 calendar invite and the simulated gateway are the stretch goals that are also
 in. Student-priced ticket types can additionally require a student card photo
-and a confirmed student email that an admin approves before payment. What
-remains is delivery: the technical
-report, the manual test table, the demo video and the live presentation.
+and a confirmed student email that an admin approves before payment. Banking
+details are simulated too: a checkout debits an attendee's verified account,
+and an event's takings are released to the organiser's verified account when
+sales close at the start time. What remains is the demo video and the live
+presentation. The technical report
+(deliverable 5) and the manual test table (deliverable 6) are in `docs/`, and the
+plan `.pdf` still needs re-exporting from the corrected `.docx`.
 
 ## Stack
 
@@ -457,8 +461,9 @@ that has sold out says so while the rest of the event keeps selling.
 
 Booking runs in two steps. "Continue to payment" checks the seats and writes a
 `pending` payment, which holds them for fifteen minutes. The attendee lands on
-`/checkout/<reference>`, a simulated gateway with a fixed test card and one Pay
-button. Paying runs the second transaction: the seats are checked again with
+`/checkout/<reference>`, a simulated gateway with one Pay button that debits
+the account saved on the profile, or the details typed there. Paying runs the
+second transaction: the seats are checked again with
 this reservation's own hold excluded, a limited discount code is claimed, the
 tickets are written and the payment becomes `paid`. A refusal releases the hold
 and writes no ticket.
@@ -471,6 +476,16 @@ leave. One account can hold at most two unpaid reservations at once; a third is
 refused until one is paid or released. Reservation and payment attempts are also
 rate-limited per account, and the checkout has a **Release seats now** action
 that closes the hold immediately instead of waiting for the timer.
+
+A hold is also visible where it was left. The event page shows **Your seats are
+still held**, with the type, quantity, total and the time left, and offers
+**Continue to payment** and **Release seats now**. My tickets carries the same
+list under **Waiting for payment**, so a hold started on another event is not
+lost either, which is what makes the two-hold limit something a person can act
+on. Both read `liveHoldsFor`, which filters on `expiresAt` rather than on the
+status column: nothing sweeps an abandoned reservation, so a row can still read
+`pending` after its fifteen minutes and must not be offered as resumable.
+Releasing from My tickets returns there rather than to the event page.
 
 Each ticket carries its own code: 128 bits of randomness in Crockford base32
 with dashes, which is the string the QR image holds. After payment the code is on
@@ -511,10 +526,11 @@ signal at the door.
 
 ### Simulated payment and receipts
 
-`/checkout/<reference>` is the payment step. It collects no card details: it
-shows the fixed test card, records only `cardLast4 = 4242`, and states plainly
-that no money moves. The total comes from the quote stored at reservation, so a
-price change during checkout cannot alter it.
+`/checkout/<reference>` is the payment step. It collects the account the debit
+comes from — the saved one, or the bank, holder, account number and branch code
+typed in place — records only the bank and the last four digits, and states
+plainly that no money moves. The total comes from the quote stored at
+reservation, so a price change during checkout cannot alter it.
 
 Paying is safe against a double submit. The payment row is claimed with a
 conditional `pending` -> `paid` update before any ticket is written, so only one
@@ -523,7 +539,8 @@ and ends at the same receipt, and a SQLite write conflict is retried once and
 then read back from the paid row.
 
 `/receipts/<reference>` is the receipt. It shows the payment reference, when it
-was paid, the card ending, the line item, any discount, the total and links to
+was paid, the account it came from, the line item, any discount, the total and
+links to
 the issued tickets. It is looked up by reference and attendee id together, so
 another person's reference is not found. The ticket page links back to its
 receipt, and the receipt is also reachable from that page later.
@@ -541,6 +558,34 @@ moves: the refund row is the record.
 A payment is `pending`, `paid`, `expired`, `failed` or `released`. An expired
 hold, a released hold or a refused discount shows the reason on the checkout
 page rather than a receipt, and the seats stop counting immediately.
+
+### Banking details
+
+Both roles keep one bank account, verified the same way as a cell number: the
+details are entered, a six-digit code goes to the account email, and the saved
+account changes only when the code comes back. Only the last four digits of the
+account number are stored — on the profile, on the pending row and on the
+payment — so the app can say "FNB •••• 6789" without ever holding an account
+number.
+
+- **Attendees pay from their account.** The checkout uses the saved one, or asks
+  for details when there are none. Paying does not require saving them: the
+  "save these details" box only starts the email-code step afterwards, and a
+  code that never arrives cannot affect a payment that has already committed.
+  A free ticket asks for nothing.
+- **Organisers are paid into theirs.** The payout account belongs to the
+  organiser rather than to one event, so it is set and verified once. The new
+  event form, the manage screen and the dashboard point at the profile while it
+  is missing; publishing is not blocked, because an account can be added before
+  settlement.
+- **Settlement is simulated.** Sales close when the event starts, so the
+  dashboard's payout panel reads Holding with the net amount (revenue after
+  refunds) until then, and Released from the start time onwards. No money moves
+  and no transfer is recorded.
+
+A payment stores `bankName` and `bankLast4` at the moment of the debit, so
+changing the profile later cannot rewrite an old receipt. Payments written
+before this change still show the old test card.
 
 ### Ticket email
 
@@ -769,7 +814,7 @@ role, and the page redirects anyone else home rather than showing a 403.
 
 ## Tests
 
-`npm test` runs 267 tests across 28 files with Vitest. They use a separate SQLite
+`npm test` runs 289 tests across 32 files with Vitest. They use a separate SQLite
 file, `prisma/test.db`, rebuilt from the schema at the start of every run, so a
 test run can never touch `prisma/dev.db` or the seed data.
 
@@ -849,7 +894,10 @@ and a cancelled ticket returning its seat.
   total and tickets, another attendee refused the checkout and receipt, a hold
   that has run out refused, a limited code claimed only on payment, an abandoned
   checkout spending no code, and a code switched off mid-checkout releasing the
-  seats.
+  seats. The live-hold list returns only the signed-in attendee's own open
+  reservation, drops one whose fifteen minutes have passed even though the row
+  still says pending, drops a released one, and narrows to one event when the
+  event page asks.
 - **Refunds**: a single paid ticket cancelled and shown on the receipt and the
   dashboard, a three-ticket booking refunded one seat at a time without touching
   the rest, an event-wide cancel refunding unused seats and recording a used seat
@@ -870,11 +918,13 @@ and a cancelled ticket returning its seat.
 
 ## Database
 
-Eight tables cover the ticket flow: `users`, `events`, `ticket_types`,
-`discount_codes`, `payments`, `refunds`, `tickets` and `check_ins`. Four more,
-`email_verifications`, `password_resets`, `student_email_verifications` and
-`phone_changes`, hold the one-time codes for account email, password reset,
-student email and a pending cell-number change. The entity relationship diagram
+Nine tables cover the ticket flow: `users`, `events`, `ticket_types`,
+`discount_codes`, `payments`, `refunds`, `tickets`, `check_ins` and
+`bank_accounts`. Five more, `email_verifications`, `password_resets`,
+`student_email_verifications`, `phone_changes` and
+`bank_account_verifications`, hold the one-time codes for account email,
+password reset, student email, a pending cell-number change and pending
+banking details. The entity relationship diagram
 and the reasoning behind each constraint are in the project plan
 (`docs/Mokone_20240514_Project7_ProjectPlan.docx`, section "Database design").
 The plan describes the original five-table design; the implemented schema adds
@@ -949,7 +999,7 @@ each one. In short:
 - Email needs a SendGrid key. Without one, codes print in the development
   preview only, and there is no SMS fallback.
 - Payments and refunds are simulated: a reference, a receipt and refund rows, but
-  no gateway, card form or webhook.
+  no gateway, no real debit into or out of an account, and no webhook.
 - Rate limits live in process memory, so a restart clears them and two instances
   would not share them.
 - The camera needs a secure context; plain HTTP on a LAN address gets no camera
@@ -970,6 +1020,7 @@ each one. In short:
 | `docs/Mokone_20240514_Project7_SelectionForm.docx` | Deliverable 1, project selection  |
 | `docs/Mokone_20240514_Project7_SelectionForm.pdf`  | The same form exported to PDF     |
 | `docs/Mokone_20240514_Project7_ProjectPlan.docx`   | Deliverable 2, project plan       |
+| `docs/Mokone_20240514_Project7_ProjectPlan.pdf`    | The old plan export; regenerate it from the corrected `.docx` |
 | `docs/Mokone_20240514_Project7_LogbookWeek1.docx`  | Week 1 logbook wording            |
 | `docs/Mokone_20240514_Project7_TechnicalReport.docx` | Deliverable 5, technical report  |
-| `docs/Mokone_20240514_Project7_TestEvidence.docx`  | Deliverable 6, manual test table  |
+| `docs/Mokone_20240514_Project7_TestEvidence.docx`  | Deliverable 6, manual test table and automated summary |

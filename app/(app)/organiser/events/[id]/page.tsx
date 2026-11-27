@@ -12,6 +12,7 @@ import {
   updateTicketTypeAction,
 } from "@/lib/actions/events";
 import { formatRand, formatWhen } from "@/lib/datetime";
+import { savedBankAccount } from "@/lib/bank-accounts";
 import { findOwnedEvent, publishBlockers, soldByType } from "@/lib/events";
 
 export const dynamic = "force-dynamic";
@@ -53,6 +54,7 @@ export default async function ManageEventPage({
   );
   const soldTotal = [...sold.values()].reduce((total, count) => total + count, 0);
   const blockers = publishBlockers(event);
+  const payout = await savedBankAccount(event.organiserId);
   const canEdit = event.status !== "cancelled";
 
   return (
@@ -101,6 +103,14 @@ export default async function ManageEventPage({
           tickets already issued stay valid until it is cancelled.
         </p>
       ) : null}
+
+      {payout || user.role !== "organiser" ? null : (
+        <p className="notice">
+          No payout account yet. Add your banking details in{" "}
+          <Link href="/profile">your profile</Link> before the event so a
+          settlement has somewhere to go.
+        </p>
+      )}
 
       <div className="actions">
         {canEdit ? (

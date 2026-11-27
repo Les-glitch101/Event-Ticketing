@@ -1,11 +1,16 @@
 import { PrismaClient } from "@prisma/client";
 
 import { payReservation, reserveTickets } from "@/lib/booking";
+import type { Payer } from "@/lib/bank-rules";
 import { resetRateLimits } from "@/lib/rate-limit";
 import type { SessionUser } from "@/lib/session";
 
 // The same client the app uses, pointed at prisma/test.db by vitest.config.ts.
 export const prisma = new PrismaClient();
+
+// Every fixture booking pays from the same simulated account. The rules keep
+// the snapshot on the payment; only the last four digits exist.
+export const TEST_PAYER: Payer = { bankName: "FNB", accountLast4: "6789" };
 
 let counter = 0;
 
@@ -45,7 +50,7 @@ export async function bookAndPay(
     quantity,
     discountCode,
   );
-  const paid = await payReservation(attendee, reference);
+  const paid = await payReservation(attendee, reference, TEST_PAYER);
   return paid.tickets;
 }
 
