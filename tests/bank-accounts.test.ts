@@ -5,8 +5,10 @@ import {
   confirmBankDetails,
   pendingBankDetails,
   requestBankDetails,
+  resendBankCode,
   savedBankAccount,
 } from "@/lib/bank-accounts";
+import { RuleError } from "@/lib/events";
 
 import { makeUser, prisma, resetDb } from "./helpers";
 
@@ -96,6 +98,27 @@ describe("banking details", () => {
 
     expect(pending).toBeNull();
     expect(expiredDropped).toBe(true);
+    expect(
+      await prisma.bankAccountVerification.findUnique({
+        where: { userId: user.id },
+      }),
+    ).toBeNull();
+  });
+
+  // The "Send a new code" button can outlive the pending row: a second tab, or
+  // a click after another tab confirmed. The action only reports RuleError to
+  // the page, so the refusal has to arrive as one instead of an unhandled throw.
+  it("refuses a resend when nothing is pending", async () => {
+    const user = await makeUser("attendee");
+
+    const error = await resendBankCode(user.id).catch(
+      (caught: unknown) => caught,
+    );
+
+    expect(error).toBeInstanceOf(RuleError);
+    expect((error as Error).message).toBe(
+      "No banking details are waiting for confirmation. Enter them again.",
+    );
     expect(
       await prisma.bankAccountVerification.findUnique({
         where: { userId: user.id },

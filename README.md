@@ -814,7 +814,7 @@ role, and the page redirects anyone else home rather than showing a 403.
 
 ## Tests
 
-`npm test` runs 289 tests across 32 files with Vitest. They use a separate SQLite
+`npm test` runs 290 tests across 32 files with Vitest. They use a separate SQLite
 file, `prisma/test.db`, rebuilt from the schema at the start of every run, so a
 test run can never touch `prisma/dev.db` or the seed data.
 
