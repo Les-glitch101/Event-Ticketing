@@ -9,7 +9,6 @@ export type PayoutState = "no_account" | "holding" | "released";
 export type PayoutSummary = {
   state: PayoutState;
   amountCents: number;
-  releasedAt: Date | null;
 };
 
 export function payoutSummary(input: {
@@ -25,10 +24,10 @@ export function payoutSummary(input: {
   const amountCents = Math.max(input.revenueCents - input.refundedCents, 0);
 
   if (!input.hasAccount) {
-    return { state: "no_account", amountCents, releasedAt: null };
+    return { state: "no_account", amountCents };
   }
   if (now.getTime() >= input.startsAt.getTime()) {
-    return { state: "released", amountCents, releasedAt: input.startsAt };
+    return { state: "released", amountCents };
   }
-  return { state: "holding", amountCents, releasedAt: null };
+  return { state: "holding", amountCents };
 }

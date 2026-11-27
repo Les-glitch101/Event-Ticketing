@@ -15,8 +15,6 @@ export const SA_BANKS = [
   "Other",
 ] as const;
 
-export type SaBank = (typeof SA_BANKS)[number];
-
 // What a payment records: the bank and the last four digits. The full number is
 // never stored, because the simulation never needs it and a database of account
 // numbers is a liability with no upside.

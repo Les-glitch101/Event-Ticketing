@@ -126,11 +126,11 @@ export default async function ReceiptPage({
             <dd>{payment.paidAt ? formatWhen(payment.paidAt) : "Paid"}</dd>
           </div>
           <div>
-            <dt>{payment.bankName ? "Paid from" : "Card"}</dt>
+            <dt>Paid from</dt>
             <dd>
               {payment.bankName
                 ? `${payment.bankName} •••• ${payment.bankLast4 ?? ""}`
-                : `Test card ending ${payment.cardLast4 ?? "4242"}`}
+                : "No charge: this booking was free"}
             </dd>
           </div>
           <div>

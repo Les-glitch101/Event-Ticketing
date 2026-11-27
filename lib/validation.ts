@@ -259,8 +259,6 @@ export const bankDetailsSchema = z.object({
     .regex(/^\d{6}$/, "A branch code is six digits."),
 });
 
-export type BankDetailsSchemaInput = z.infer<typeof bankDetailsSchema>;
-
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type SignInInput = z.infer<typeof signInSchema>;
 export type EventSchemaInput = z.infer<typeof eventSchema>;

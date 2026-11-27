@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 
 import { lastFour } from "@/lib/bank-rules";
 import { sendEmail } from "@/lib/email";
+import { RuleError } from "@/lib/events";
 import {
   generateOtp,
   isOtpExpired,
@@ -66,30 +67,8 @@ export async function requestBankDetails(
   const codeHash = await bcrypt.hash(code, CODE_COST);
   const expiresAt = new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000);
 
-  await prisma.bankAccountVerification.upsert({
-    where: { userId },
-    create: {
-      userId,
-      bankName: details.bankName,
-      accountHolder: details.accountHolder,
-      accountLast4,
-      branchCode: details.branchCode,
-      codeHash,
-      expiresAt,
-    },
-    update: {
-      bankName: details.bankName,
-      accountHolder: details.accountHolder,
-      accountLast4,
-      branchCode: details.branchCode,
-      codeHash,
-      expiresAt,
-      attempts: 0,
-      createdAt: new Date(),
-      previewCode: null,
-    },
-  });
-
+  // The code is sent before the row is written, so a failed send leaves nothing
+  // behind and one write records both the new code and the development preview.
   const result = await sendEmail({
     to: user.email,
     subject: "Confirm the banking details on your Event Ticketing account",
@@ -101,9 +80,31 @@ export async function requestBankDetails(
 
   // Only the development preview path keeps the code readable, so the profile
   // page can show it when no email provider is configured.
-  await prisma.bankAccountVerification.update({
+  const previewCode = result.preview ? code : null;
+
+  await prisma.bankAccountVerification.upsert({
     where: { userId },
-    data: { previewCode: result.preview ? code : null },
+    create: {
+      userId,
+      bankName: details.bankName,
+      accountHolder: details.accountHolder,
+      accountLast4,
+      branchCode: details.branchCode,
+      codeHash,
+      expiresAt,
+      previewCode,
+    },
+    update: {
+      bankName: details.bankName,
+      accountHolder: details.accountHolder,
+      accountLast4,
+      branchCode: details.branchCode,
+      codeHash,
+      expiresAt,
+      attempts: 0,
+      createdAt: new Date(),
+      previewCode,
+    },
   });
 
   return { preview: result.preview };
@@ -244,7 +245,6 @@ export async function confirmBankDetails(
   return outcome ? { ok: true } : { ok: false, error: NO_PENDING_ERROR };
 }
 
-
 // A code that never arrived can be replaced without retyping the account: the
 // pending row keeps the details, and only the code and its clock change.
 export async function resendBankCode(userId: string) {
@@ -252,7 +252,7 @@ export async function resendBankCode(userId: string) {
     where: { userId },
   });
   if (!record) {
-    throw new Error(NO_PENDING_ERROR);
+    throw new RuleError(NO_PENDING_ERROR);
   }
 
   const account = await prisma.user.findUnique({
@@ -267,17 +267,6 @@ export async function resendBankCode(userId: string) {
   const codeHash = await bcrypt.hash(code, CODE_COST);
   const expiresAt = new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000);
 
-  await prisma.bankAccountVerification.update({
-    where: { userId },
-    data: {
-      codeHash,
-      expiresAt,
-      attempts: 0,
-      createdAt: new Date(),
-      previewCode: null,
-    },
-  });
-
   const result = await sendEmail({
     to: account.email,
     subject: "Confirm the banking details on your Event Ticketing account",
@@ -287,9 +276,17 @@ export async function resendBankCode(userId: string) {
       `It expires in ${OTP_TTL_MINUTES} minutes.`,
   });
 
+  // One write, like the first request: the new code and the preview code land
+  // together, and a send that throws leaves the old code untouched.
   await prisma.bankAccountVerification.update({
     where: { userId },
-    data: { previewCode: result.preview ? code : null },
+    data: {
+      codeHash,
+      expiresAt,
+      attempts: 0,
+      createdAt: new Date(),
+      previewCode: result.preview ? code : null,
+    },
   });
 
   return { preview: result.preview };

@@ -16,7 +16,6 @@ describe("payout summary", () => {
 
     expect(payout.state).toBe("holding");
     expect(payout.amountCents).toBe(60_000);
-    expect(payout.releasedAt).toBeNull();
   });
 
   it("releases on the start time, which is when sales close", () => {
@@ -30,7 +29,6 @@ describe("payout summary", () => {
 
     expect(payout.state).toBe("released");
     expect(payout.amountCents).toBe(72_000);
-    expect(payout.releasedAt).toEqual(EVENT_START);
   });
 
   it("reports no account even after sales have closed", () => {
@@ -43,7 +41,6 @@ describe("payout summary", () => {
     });
 
     expect(payout.state).toBe("no_account");
-    expect(payout.releasedAt).toBeNull();
   });
 
   it("never reports a negative payout after a full refund", () => {
