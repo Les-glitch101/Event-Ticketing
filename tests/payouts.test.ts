@@ -5,24 +5,26 @@ import { payoutSummary } from "@/lib/payouts";
 const EVENT_START = new Date("2026-11-20T17:00:00.000Z");
 
 describe("payout summary", () => {
-  it("holds the net amount until the event starts", () => {
+  // The dashboard's revenue counts valid and used tickets only, so a refunded
+  // seat is already out of it and the payout must not take the refund off a
+  // second time: three seats at R120 with one refunded is R216 kept, and the
+  // payout used to report R108.
+  it("holds the net amount after a partial refund, without subtracting it twice", () => {
     const payout = payoutSummary({
       startsAt: EVENT_START,
-      revenueCents: 72_000,
-      refundedCents: 12_000,
+      netRevenueCents: 21_600,
       hasAccount: true,
       now: new Date(EVENT_START.getTime() - 60_000),
     });
 
     expect(payout.state).toBe("holding");
-    expect(payout.amountCents).toBe(60_000);
+    expect(payout.amountCents).toBe(21_600);
   });
 
   it("releases on the start time, which is when sales close", () => {
     const payout = payoutSummary({
       startsAt: EVENT_START,
-      revenueCents: 72_000,
-      refundedCents: 0,
+      netRevenueCents: 72_000,
       hasAccount: true,
       now: EVENT_START,
     });
@@ -34,8 +36,7 @@ describe("payout summary", () => {
   it("reports no account even after sales have closed", () => {
     const payout = payoutSummary({
       startsAt: EVENT_START,
-      revenueCents: 72_000,
-      refundedCents: 0,
+      netRevenueCents: 72_000,
       hasAccount: false,
       now: new Date(EVENT_START.getTime() + 86_400_000),
     });
@@ -46,8 +47,7 @@ describe("payout summary", () => {
   it("never reports a negative payout after a full refund", () => {
     const payout = payoutSummary({
       startsAt: EVENT_START,
-      revenueCents: 12_000,
-      refundedCents: 12_000,
+      netRevenueCents: 0,
       hasAccount: true,
       now: new Date(EVENT_START.getTime() + 60_000),
     });

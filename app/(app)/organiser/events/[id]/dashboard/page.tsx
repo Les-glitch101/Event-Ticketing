@@ -55,10 +55,12 @@ export default async function DashboardPage({ params }: PageProps) {
   // Sales close when the event starts, so that is the settlement point. The
   // account belongs to the organiser, whoever is reading the page.
   const payoutAccount = await savedBankAccount(event.organiserId);
+  // Revenue already counts valid and used tickets only, so a refunded seat is
+  // out of it; the payout takes the figure as it stands rather than subtracting
+  // the refund again.
   const payout = payoutSummary({
     startsAt: event.startsAt,
-    revenueCents,
-    refundedCents,
+    netRevenueCents: revenueCents,
     hasAccount: Boolean(payoutAccount),
   });
   const payoutLabel =

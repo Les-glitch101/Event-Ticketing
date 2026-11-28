@@ -57,7 +57,8 @@ export default async function DiscountsPage({
       <h1>Discount codes</h1>
       <p className="lede">
         Codes for {event.title}. They are stored against this event and can be
-        switched off at any time. Applying them to the booking form comes next.
+        switched off at any time. An attendee types one on the booking form, and
+        it comes off every seat in that booking.
       </p>
 
       {problem ? (
