@@ -553,9 +553,10 @@ and ends at the same receipt, and a SQLite write conflict is retried once and
 then read back from the paid row.
 
 `/receipts/<reference>` is the receipt. It shows the payment reference, when it
-was paid, the account it came from, the line item, any discount, the total and
-links to
-the issued tickets. It is looked up by reference and attendee id together, so
+was paid, the account it came from, the line item, the total and links to
+the issued tickets. The line item's unit price is what was charged, so a booking
+made with a discount code shows the discounted price per seat rather than a
+separate discount row; the total is the same figure the checkout quoted. It is looked up by reference and attendee id together, so
 another person's reference is not found. The ticket page links back to its
 receipt, and the receipt is also reachable from that page later.
 

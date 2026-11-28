@@ -34,8 +34,9 @@ export default async function ReceiptPage({
     redirect(`/checkout/${encodeURIComponent(reference)}`);
   }
 
+  // The unit price is the price charged: a discount is already inside it, so
+  // there is no separate discount line to show here.
   const subtotalCents = payment.unitPriceCents * payment.quantity;
-  const discountCents = subtotalCents - payment.totalCents;
   const refundedCents = payment.refunds
     .filter((refund) => refund.status === "refunded")
     .reduce((total, refund) => total + refund.amountCents, 0);
@@ -162,18 +163,6 @@ export default async function ReceiptPage({
                 <td className="num">{formatRand(payment.unitPriceCents)}</td>
                 <td className="num">{formatRand(subtotalCents)}</td>
               </tr>
-              {discountCents > 0 ? (
-                <tr>
-                  <td>
-                    Discount
-                    {payment.discountCode
-                      ? ` ${payment.discountCode.code}`
-                      : ""}
-                  </td>
-                  <td className="num" />
-                  <td className="num">-{formatRand(discountCents)}</td>
-                </tr>
-              ) : null}
               {refundedCents > 0 ? (
                 <tr>
                   <td>Total paid</td>
