@@ -274,18 +274,21 @@ alternative, which is correct and was left alone.
 
 - [x] correct the library table in the plan
 
-### 3.4 Document exports (docx fixed; PDF blocked)
+### 3.4 Document exports (both fixed 28 November)
 
-The report's known issue 11 says the plan `.docx`/`.pdf` need re-exporting after
-the role-table correction.
+The report's known issue says the plan `.docx`/`.pdf` need re-exporting after the
+role-table correction.
 
-The corrected plan `.docx` is in place. The PDF could not be regenerated in this
-environment: there is no LibreOffice, pandoc or other DOCX-to-PDF converter, and
-the sandbox cannot install one. The existing `ProjectPlan.pdf` is the old export
-and still carries the uncorrected text; it must be re-exported from the corrected
-`.docx` on a machine with Word or LibreOffice before submission.
+Both are now current. The corrected `.docx` was already in place; the PDF was
+re-exported from it on 28 November through Word's own PDF export, not a
+substitute converter. The re-export was checked against the old file: 17 pages
+either way, but the organiser row now reads "Book tickets" under *Cannot do*
+rather than "Everything an attendee can", and the plan carries the current
+test totals. An earlier note here said this was blocked on a converter; that was
+wrong — Word was installed, and `ExportAsFixedFormat` does the job.
 
-- [ ] re-export `ProjectPlan.pdf` from the corrected `.docx` (blocked here: no converter)
+- [x] re-export `ProjectPlan.pdf` from the corrected `.docx`
+- [x] remove the old "still the old export" line from the report's known issues
 
 ### 3.5 README had no known-issues section (fixed 19 November)
 
