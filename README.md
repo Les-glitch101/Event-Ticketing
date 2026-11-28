@@ -320,15 +320,18 @@ of a page of stacked forms. **Cell number**, **Payment account** (organisers see
 **Payout account**), **Student verification** for attendees and **Password**
 each show their current value — the saved number, the masked bank account, the
 student status — and each opens its own page: `/profile/cell-number`,
-`/profile/banking`, `/profile/student` or the existing `/forgot-password`. A
-last panel summarises what the role does here and links to `/tickets`,
-`/organiser` or `/admin`; it only counts and links, so nothing heavy sits beside
-the settings list. Student verification and the payout page are role-gated in
-the pages themselves as well as the rows, so a typed URL redirects rather than
-showing a form the account cannot use.
+`/profile/banking`, `/profile/student` or the existing `/forgot-password`.
+Student verification and the payout page are role-gated in the pages themselves
+as well as in the rows, so a typed URL redirects rather than showing a form the
+account cannot use.
 
-The cell number is contact
-information only and is never used to sign in, but a change is only applied
+A last panel closes the page for the role: attendees get their ticket counts and
+next event with a link to `/tickets`, organisers the link to `/organiser` and
+admins the link to `/admin`. It only summarises, so the settings list is the
+last thing anyone has to scroll past.
+
+The cell number is contact information only and is never used to sign in, but a
+change is only applied
 after a six-digit code sent to the account email is entered: the pending number
 sits in `phone_changes` and the saved number stays as it was until then. The
 code expires after ten minutes, allows five attempts and can be replaced after
