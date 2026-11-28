@@ -202,7 +202,7 @@ export default async function DashboardPage({ params }: PageProps) {
             </p>
             <div className="actions">
               {user.role === "admin" ? null : (
-                <Link className="btn" href="/profile">
+                <Link className="btn" href="/profile/banking">
                   Add payout details
                 </Link>
               )}

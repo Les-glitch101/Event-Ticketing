@@ -31,7 +31,7 @@ export default async function NewEventPage() {
       {payout || user.role !== "organiser" ? null : (
         <p className="notice">
           Add your payout banking details in{" "}
-          <Link href="/profile">your profile</Link> so a settlement has
+          <Link href="/profile/banking">your profile</Link> so a settlement has
           somewhere to go. Sales can start without them; the payout cannot.
         </p>
       )}

@@ -107,7 +107,7 @@ export default async function ManageEventPage({
       {payout || user.role !== "organiser" ? null : (
         <p className="notice">
           No payout account yet. Add your banking details in{" "}
-          <Link href="/profile">your profile</Link> before the event so a
+          <Link href="/profile/banking">your profile</Link> before the event so a
           settlement has somewhere to go.
         </p>
       )}

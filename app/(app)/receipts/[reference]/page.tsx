@@ -89,7 +89,7 @@ export default async function ReceiptPage({
       {bank === "sent" ? (
         <p className="notice" role="status">
           A code is on its way to save these banking details. Confirm it in{" "}
-          <Link href="/profile">your profile</Link>.
+          <Link href="/profile/banking">your profile</Link>.
         </p>
       ) : bank === "preview" ? (
         <p className="notice" role="status">
@@ -100,7 +100,7 @@ export default async function ReceiptPage({
         <p className="notice">
           The payment went through, but the code to save your banking details
           could not be sent. Add them again from{" "}
-          <Link href="/profile">your profile</Link>.
+          <Link href="/profile/banking">your profile</Link>.
         </p>
       ) : null}
 

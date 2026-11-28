@@ -99,6 +99,7 @@ export async function updatePhoneAction(
   try {
     const result = await requestPhoneChange(user.id, parsed.data);
     revalidatePath("/profile");
+    revalidatePath("/profile/cell-number");
     return {
       message: result.preview
         ? "Email is not set up here, so the code was printed in the server terminal."
@@ -139,7 +140,8 @@ export async function confirmPhoneChangeAction(
   // returned to it would unmount unseen. The redirect carries the confirmation
   // to the page that renders after the change.
   revalidatePath("/profile");
-  redirect("/profile?phoneSaved=1");
+  revalidatePath("/profile/cell-number");
+  redirect("/profile/cell-number?phoneSaved=1");
 }
 
 // Clears the pending number so the person can correct a typo or start over.
@@ -153,11 +155,16 @@ export async function cancelPhoneChangeAction(formData: FormData) {
 
   await cancelPhoneChange(user.id);
   revalidatePath("/profile");
+  revalidatePath("/profile/cell-number");
 
   const draft = String(formData.get("phone") ?? "")
     .trim()
     .slice(0, 32);
-  redirect(draft ? `/profile?draft=${encodeURIComponent(draft)}` : "/profile");
+  redirect(
+    draft
+      ? `/profile/cell-number?draft=${encodeURIComponent(draft)}`
+      : "/profile/cell-number",
+  );
 }
 
 const BANK_CHANGE_LIMIT = 5;
@@ -209,6 +216,7 @@ export async function requestBankDetailsAction(
   try {
     const result = await requestBankDetails(user.id, parsed.data);
     revalidatePath("/profile");
+    revalidatePath("/profile/banking");
     return {
       message: result.preview
         ? "Email is not set up here, so the code was printed in the server terminal."
@@ -242,7 +250,8 @@ export async function confirmBankDetailsAction(
   }
 
   revalidatePath("/profile");
-  redirect("/profile?bankSaved=1");
+  revalidatePath("/profile/banking");
+  redirect("/profile/banking?bankSaved=1");
 }
 
 export async function resendBankCodeAction(
@@ -257,6 +266,7 @@ export async function resendBankCodeAction(
   try {
     const result = await resendBankCode(user.id);
     revalidatePath("/profile");
+    revalidatePath("/profile/banking");
     return {
       message: result.preview
         ? "Email is not set up here, so the new code was printed in the server terminal."
@@ -278,7 +288,8 @@ export async function cancelBankDetailsAction(formData: FormData) {
 
   await cancelBankDetails(user.id);
   revalidatePath("/profile");
-  redirect("/profile");
+  revalidatePath("/profile/banking");
+  redirect("/profile/banking");
 }
 
 function readStudentCard(
@@ -350,6 +361,7 @@ export async function submitStudentVerificationAction(
       cardImage,
     });
     revalidatePath("/profile");
+    revalidatePath("/profile/student");
     return {
       saved: true,
       message: result.preview
@@ -359,6 +371,7 @@ export async function submitStudentVerificationAction(
     };
   } catch (error) {
     revalidatePath("/profile");
+    revalidatePath("/profile/student");
     if (error instanceof RuleError) {
       return { error: error.message, fields: { studentEmail: rawEmail } };
     }
@@ -386,6 +399,7 @@ export async function confirmStudentEmailAction(
   }
 
   revalidatePath("/profile");
+  revalidatePath("/profile/student");
   return { saved: true };
 }
 
@@ -401,6 +415,7 @@ export async function resendStudentEmailCodeAction(
   try {
     const result = await resendStudentEmailCode(user);
     revalidatePath("/profile");
+    revalidatePath("/profile/student");
     return {
       message: result.preview
         ? "Email is not set up here, so the new code was printed in the server terminal."

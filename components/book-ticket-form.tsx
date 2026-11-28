@@ -125,7 +125,7 @@ export function BookTicketForm({
             <>
               A Student ticket needs a student card and a confirmed student
               email approved by an admin.{" "}
-              <Link href="/profile">Complete verification in Profile</Link>{" "}
+              <Link href="/profile/student">Complete verification in Profile</Link>{" "}
               before booking.
             </>
           ) : (

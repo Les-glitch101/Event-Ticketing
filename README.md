@@ -268,7 +268,7 @@ the existing types named exactly `Student`.
 Verification belongs to the account, not the booking, so it survives across
 events and does not consume a seat while the submission waits for review. An
 attendee chooses a student card photo and enters their student email under
-**Student verification** on `/profile`. The card must be a JPEG, PNG or WebP
+**Student verification** on `/profile/student`. The card must be a JPEG, PNG or WebP
 image no larger than 4 MB; it is stored with the submission so an admin can
 compare it with the email. The email can be any valid address, not just
 `ctutraining.co.za`, because the domain belongs to the institution, not this
@@ -279,8 +279,9 @@ The status is `email_pending` until the attendee enters the code, then `pending`
 while an admin checks the card. Only after the email is confirmed does the
 submission join the review queue. A confirmed address can belong to
 only one account; the database enforces that with a unique index. The code expires after ten minutes, allows five attempts, and
-can be resent after 90 seconds. With SendGrid unconfigured, `/profile` shows the
-code in a **Development only** panel and the server prints an email preview.
+can be resent after 90 seconds. With SendGrid unconfigured, `/profile/student`
+shows the code in a **Development only** panel and the server prints an email
+preview.
 
 The status moves through `unverified`, `email_pending`, `pending`, `verified`
 and `rejected`. A rejection can be corrected and submitted again, with a fresh
@@ -312,8 +313,21 @@ while Standard and every other unflagged type remain bookable.
 
 ### Your profile
 
-`/profile`, linked from the header once signed in, shows the account, whether
-the email is verified, and the saved cell number. The number is contact
+`/profile`, linked from the header once signed in, opens on who the account
+belongs to: name, role, email, whether the email is verified and the date the
+account was made. Under that is a list of settings rows, one line each, instead
+of a page of stacked forms. **Cell number**, **Payment account** (organisers see
+**Payout account**), **Student verification** for attendees and **Password**
+each show their current value — the saved number, the masked bank account, the
+student status — and each opens its own page: `/profile/cell-number`,
+`/profile/banking`, `/profile/student` or the existing `/forgot-password`. A
+last panel summarises what the role does here and links to `/tickets`,
+`/organiser` or `/admin`; it only counts and links, so nothing heavy sits beside
+the settings list. Student verification and the payout page are role-gated in
+the pages themselves as well as the rows, so a typed URL redirects rather than
+showing a form the account cannot use.
+
+The cell number is contact
 information only and is never used to sign in, but a change is only applied
 after a six-digit code sent to the account email is entered: the pending number
 sits in `phone_changes` and the saved number stays as it was until then. The
@@ -323,12 +337,9 @@ code, so an older email stops working. While a change is waiting, "Use a
 different number" clears it and returns to the field with the number that was
 typed, so a mistyped digit can be fixed instead of being stuck on the code form;
 an expired code is dropped the same way on the next visit. A stolen session
-therefore cannot quietly redirect someone's contact details. Beside the
-identity and contact panels sits one panel for the signed-in role: attendees see
-student verification and their ticket counts, organisers see draft, published
-and sold totals with the next event, and admins see account, event and
-student-approval counts with links to `/admin`. Student verification is shown to
-attendees only, which matches the rule the submission action enforces.
+therefore cannot quietly redirect someone's contact details. Student
+verification is offered to attendees only, which matches the rule the submission
+action enforces, and `/profile/student` sends anyone else back to the profile.
 
 ### Forgot password
 
@@ -355,7 +366,7 @@ a URL typed by hand gets the same answer as a missing link.
 | Role | Sees | Cannot reach |
 | --- | --- | --- |
 | Visitor | The public event list and event pages, read only, with a sign-in prompt in place of the booking form | `/tickets`, `/organiser`, `/admin` |
-| Attendee | Their own tickets at `/tickets`, each ticket page, the booking form, checkout, receipts and cancellation. They can submit a student card photo and student email on `/profile`. Only payments and tickets they hold, because the attendee id is part of every query | `/organiser` and `/admin` are redirected home |
+| Attendee | Their own tickets at `/tickets`, each ticket page, the booking form, checkout, receipts and cancellation. They can submit a student card photo and student email on `/profile/student`. Only payments and tickets they hold, because the attendee id is part of every query | `/organiser` and `/admin` are redirected home |
 | Organiser | `/organiser` with their own events, ticket types, publishing, cancellation, check-in, and the dashboard for their own events. Another organiser's event is a 404 | Booking, `/tickets`, `/admin` and the account-level student queue; booking and ticket pages redirect home |
 | Admin | `/admin`: every account and role, deactivation, every event whichever organiser owns it, and the student approval queue at `/admin/students`. `/organiser` lists all events under the label "All events" | Booking and `/tickets`; also changing their own role or deactivating themselves |
 

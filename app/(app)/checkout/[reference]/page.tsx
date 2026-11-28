@@ -209,7 +209,7 @@ export default async function CheckoutPage({ params, searchParams }: PageProps) 
                         {maskAccount(saved.bankName, saved.accountLast4)}
                       </strong>{" "}
                       ({saved.accountHolder}). Change it in{" "}
-                      <Link href="/profile">your profile</Link>.
+                      <Link href="/profile/banking">your profile</Link>.
                     </p>
                   </>
                 ) : (
