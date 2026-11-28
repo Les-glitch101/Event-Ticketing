@@ -25,7 +25,7 @@ and an event's takings are released to the organiser's verified account when
 sales close at the start time. What remains is the demo video and the live
 presentation. The technical report
 (deliverable 5) and the manual test table (deliverable 6) are in `docs/`, and the
-plan `.pdf` still needs re-exporting from the corrected `.docx`.
+plan is in `docs/` as both the `.docx` and a `.pdf` exported from it.
 
 ## Stack
 
@@ -818,6 +818,12 @@ role, and the page redirects anyone else home rather than showing a 403.
 file, `prisma/test.db`, rebuilt from the schema at the start of every run, so a
 test run can never touch `prisma/dev.db` or the seed data.
 
+On Windows, `npm test` fails with `EPERM: operation not permitted, rename ...
+query_engine-windows.dll.node` if a dev server started from the same folder is
+still running: the `pretest` step regenerates the Prisma client, and the running
+server holds the engine file open. Stop the dev server, then run the tests. The
+database is not affected either way.
+
 The suite calls the same functions the pages and actions call, against a real
 database, so the transactions are exercised rather than mocked:
 
@@ -1020,7 +1026,7 @@ each one. In short:
 | `docs/Mokone_20240514_Project7_SelectionForm.docx` | Deliverable 1, project selection  |
 | `docs/Mokone_20240514_Project7_SelectionForm.pdf`  | The same form exported to PDF     |
 | `docs/Mokone_20240514_Project7_ProjectPlan.docx`   | Deliverable 2, project plan       |
-| `docs/Mokone_20240514_Project7_ProjectPlan.pdf`    | The old plan export; regenerate it from the corrected `.docx` |
+| `docs/Mokone_20240514_Project7_ProjectPlan.pdf`    | Deliverable 2, the plan as submitted; exported from that `.docx` |
 | `docs/Mokone_20240514_Project7_LogbookWeek1.docx`  | Week 1 logbook wording            |
 | `docs/Mokone_20240514_Project7_TechnicalReport.docx` | Deliverable 5, technical report  |
 | `docs/Mokone_20240514_Project7_TestEvidence.docx`  | Deliverable 6, manual test table and automated summary |

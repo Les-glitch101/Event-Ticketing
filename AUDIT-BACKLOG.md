@@ -298,6 +298,38 @@ who only opened the repository saw no limitations.
 A short "Known limitations" section now sits before the document table and
 points at section 9 for the reasoning.
 
+### 3.6 Test evidence pointed at a screenshot the repository does not carry (fixed 28 November)
+
+Deliverable 6 asks for the automated results as a screenshot or output. The
+evidence document said the screenshot "is `docs/img/test-run.png`", and `docs/img/`
+is ignored by Git, so a reader of the submitted folder had neither the image nor
+the output: the docx contained no images at all.
+
+The run of `npx vitest run --silent` at commit `6c8dd44` (32 files, 290 tests,
+exit 0) is now embedded in the document, with a short table of its numbers beside
+it, and the reference to the ignored path is gone. The image is the capture made
+from the command's own output with the colour codes stripped, the same way the
+earlier one was made.
+
+- [x] embed the automated run in `Mokone_20240514_Project7_TestEvidence.docx`
+- [x] point the text at the embedded figure instead of `docs/img/`
+
+### 3.7 The README still described the plan PDF as stale (fixed 28 November)
+
+The re-exported PDF left two claims behind: the "Current state" paragraph said
+the `.pdf` still needed re-exporting, and the documents table still labelled it
+the old export. Both now describe the plan as submitted.
+
+A cold-clone run was done the same day to check the README's own instructions:
+`git clone`, `npm ci`, `npm run db:deploy`, `npm run db:seed`, `npm run dev` and
+`npm test` all succeed from an empty folder, and the pages it served were the
+seeded ones. `npm test` failed once with `EPERM ... query_engine-windows.dll.node`
+because a dev server from the same folder was still running; the README now says
+to stop it first.
+
+- [x] correct both README claims about the plan PDF
+- [x] add the Windows Prisma-lock note to the tests section
+
 - [x] add a short "Known limitations" section to README pointing at the report
 
 ### 3.6 Scope items from the plan that are genuinely out of scope
