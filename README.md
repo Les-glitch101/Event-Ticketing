@@ -121,8 +121,8 @@ the committed placeholder. `CHECKIN_SIGNING_KEY` is a base64-encoded ECDSA
 P-256 private key (made with
 `crypto.generateKeyPairSync("ec", { namedCurve: "P-256" })`) and has to be
 replaced for a real deployment for the same reason: a key in a repository is
-not a secret. Unlike `SESSION_SECRET` it does not refuse to start — the door
-would stop working at a venue, which is worse than a weakened signature — but
+not a secret. Unlike `SESSION_SECRET` it does not refuse to start, because a
+door that stops working at a venue is worse than a weakened signature. Instead,
 `instrumentation.ts` logs a warning at startup, and again on the first signed
 bundle, when a production build is signing with the committed key. Replacing it
 is still a manual step, and the warning says so.
@@ -206,7 +206,7 @@ posted directly. Accounts that existed before this change were marked verified
 by the migration, so the seeded accounts keep working.
 
 Delivery uses SendGrid's v3 Mail Send API from `lib/email.ts`. Every screen
-that says an email is on its way — a code, a ticket, a receipt — also reminds the
+that says an email is on its way (a code, a ticket, a receipt) also reminds the
 person to check spam or junk, because a filtered message looks exactly like one
 that never arrived. Add these to
 `.env.local`:
@@ -228,7 +228,7 @@ To get the three values:
 
 1. Create a free account at [sendgrid.com](https://sendgrid.com) (Twilio owns
    SendGrid, but it is a separate login and API key).
-2. Under **Settings → Sender Authentication**, verify a **Single Sender** — the
+2. Under **Settings → Sender Authentication**, verify a **Single Sender**: the
    address you want ticket email to come from. Click the link SendGrid emails
    you. For a real deployment, authenticate a domain with SPF and DKIM instead.
 3. Under **Settings → API Keys**, create a **Restricted Key** with **Mail Send**
@@ -295,8 +295,8 @@ for that attendee; rejecting requires a short reason, records the reviewing admi
 The photo is evidence for one decision, so it is deleted in the same write that
 records the decision, for an approval and a rejection alike. The reviewer, the
 time and any rejection reason stay; a rejected attendee uploads a new card when
-they resubmit. The image is never part of a ticket email or a public page — it
-is read only by the attendee's own profile and the admin queue — and the
+they resubmit. The image is never part of a ticket email or a public page. It
+is read only by the attendee's own profile and the admin queue, and the
 retention migration clears the photos on accounts reviewed before this rule
 existed.
 
@@ -318,8 +318,8 @@ belongs to: name, role, email, whether the email is verified and the date the
 account was made. Under that is a list of settings rows, one line each, instead
 of a page of stacked forms. **Cell number**, **Payment account** (organisers see
 **Payout account**), **Student verification** for attendees and **Password**
-each show their current value — the saved number, the masked bank account, the
-student status — and each opens its own page: `/profile/cell-number`,
+each show their current value (the saved number, the masked bank account, the
+student status) and each opens its own page: `/profile/cell-number`,
 `/profile/banking`, `/profile/student` or the existing `/forgot-password`.
 Student verification and the payout page are role-gated in the pages themselves
 as well as in the rows, so a typed URL redirects rather than showing a form the
@@ -535,14 +535,14 @@ signal at the door.
   five objects, the drawing as a JPEG and a cross-reference table. It is a few
   dozen lines for one page, and it keeps the dependency list honest.
 - The print stylesheet drops the header, the buttons and the cancellation block,
-  so the browser's print dialog puts the ticket on paper — or saves it as a PDF
+  so the browser's print dialog puts the ticket on paper, or saves it as a PDF
   itself, if that is the route you prefer.
 
 ### Simulated payment and receipts
 
 `/checkout/<reference>` is the payment step. It collects the account the debit
-comes from — the saved one, or the bank, holder, account number and branch code
-typed in place — records only the bank and the last four digits, and states
+comes from (the saved one, or the bank, holder, account number and branch code
+typed in place), records only the bank and the last four digits, and states
 plainly that no money moves. The total comes from the quote stored at
 reservation, so a price change during checkout cannot alter it.
 
@@ -579,8 +579,8 @@ page rather than a receipt, and the seats stop counting immediately.
 Both roles keep one bank account, verified the same way as a cell number: the
 details are entered, a six-digit code goes to the account email, and the saved
 account changes only when the code comes back. Only the last four digits of the
-account number are stored — on the profile, on the pending row and on the
-payment — so the app can say "FNB •••• 6789" without ever holding an account
+account number are stored, on the profile, on the pending row and on the
+payment, so the app can say "FNB •••• 6789" without ever holding an account
 number.
 
 - **Attendees pay from their account.** The checkout uses the saved one, or asks
@@ -753,13 +753,13 @@ the server action and the offline page call it, so the wording cannot drift.
   succeeded, not `navigator.onLine`, because `onLine` stays true on a captive or
   dead LAN.
 - **The offline session**: the door works from its saved copy for an hour after
-  the last real contact with the server (`lib/door-session.ts`) — a successful
+  the last real contact with the server (`lib/door-session.ts`): a successful
   bundle refresh or a successful scan sync both count, and the phone keeps that
   time so an offline reload measures from it. While there is a connection the
   bundle is fetched again every five minutes and on every `online` event, so the
   line reports a recent contact instead of going stale while the phone is
-  online. Running past the hour never refuses a scan — a person at the door is
-  not sent away because the phone is offline — the page only says the copy is
+  online. Running past the hour never refuses a scan, because a person at the door
+  is not sent away for a phone that is offline. The page only says the copy is
   older than an hour and due a refresh.
 - **Sync**: `POST /api/events/[id]/door-scans` replays what the phone kept,
   with the event ownership check first. Every scan carries the id the phone gave
@@ -877,8 +877,8 @@ no-op.
   ticket that was scanned offline.
 - **Camera (US-14)**: offered only in a secure context with a camera API, refused
   outside one, and the wording for a refused permission, a missing camera, a
-  busy camera, an unexpected failure and a start that never answers — each of
-  which still points at the typed code.
+  busy camera, an unexpected failure and a start that never answers, and each
+  still points at the typed code.
 - **Admin (US-22, US-23)**: an attendee and an organiser refused every admin
   action, a role saved and an unknown role refused, a missing user refused, an
   admin stopped from changing their own role or deactivating themselves, a

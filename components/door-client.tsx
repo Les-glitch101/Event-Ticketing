@@ -467,7 +467,7 @@ export function DoorClient({ eventId }: Props) {
               Offline session until {formatWhen(sessionEnd)}
               {sessionOpen
                 ? " (an hour from the last contact with the server)."
-                : " — that hour has passed. Scans still work and stay on this phone; refresh when there is signal."}
+                : ". That hour has passed. Scans still work and stay on this phone; refresh when there is signal."}
             </span>
           </>
         ) : null}
