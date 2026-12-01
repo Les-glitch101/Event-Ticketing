@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { MAX_SYNC_BATCH, applyQueuedScans } from "@/lib/door-queue";
 import type { QueuedScanUpload } from "@/lib/door-types";
-import { findOwnedEvent, isManager } from "@/lib/events";
+import { findOwnedEvent } from "@/lib/events";
 import { getCurrentUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -18,9 +18,10 @@ export async function POST(
   if (!user) {
     return NextResponse.json({ error: "Sign in first." }, { status: 401 });
   }
-  if (!isManager(user)) {
+  // An admin oversees the event; the door belongs to its organiser.
+  if (user.role !== "organiser") {
     return NextResponse.json(
-      { error: "Only the event's organiser or an admin can sync this door." },
+      { error: "Only the event's organiser can sync this door." },
       { status: 403 },
     );
   }

@@ -371,7 +371,7 @@ a URL typed by hand gets the same answer as a missing link.
 | Visitor | The public event list and event pages, read only, with a sign-in prompt in place of the booking form | `/tickets`, `/organiser`, `/admin` |
 | Attendee | Their own tickets at `/tickets`, each ticket page, the booking form, checkout, receipts and cancellation. They can submit a student card photo and student email on `/profile/student`. Only payments and tickets they hold, because the attendee id is part of every query | `/organiser` and `/admin` are redirected home |
 | Organiser | `/organiser` with their own events, ticket types, publishing, cancellation, check-in, and the dashboard for their own events. Another organiser's event is a 404 | Booking, `/tickets`, `/admin` and the account-level student queue; booking and ticket pages redirect home |
-| Admin | `/admin`: every account and role, deactivation, every event whichever organiser owns it, and the student approval queue at `/admin/students`. `/organiser` lists all events under the label "All events" | Booking and `/tickets`; also changing their own role or deactivating themselves |
+| Admin | `/admin`: every account and role, deactivation, every event whichever organiser owns it with its dashboard read only, cancel an event for cause, and the student approval queue at `/admin/students` | Booking and `/tickets`; creating, editing or publishing an event, its ticket types, discounts and check-in, which all redirect to `/admin`; also changing their own role or deactivating themselves |
 
 Two decisions worth naming, because they look like holes until you see the plan:
 
@@ -383,10 +383,14 @@ Two decisions worth naming, because they look like holes until you see the plan:
   that line contradicted the brief and has been corrected. A user whose role
   changes keeps the tickets they already hold in the database, but the attendee
   screens are no longer theirs to open.
-- **An admin is not an organiser with extra buttons.** The admin still goes
-  through the same event functions, which is why a cancelled event, ticket
-  counts and check-in behave identically whoever is signed in; the only bypass
-  is the ownership scope.
+- **An admin is not an organiser with extra buttons.** An admin oversees the
+  accounts and reads every event's dashboard; the writing screens (creating,
+  editing, ticket types, discounts and check-in) send an admin back to `/admin`,
+  and every writer in `lib/events.ts` refuses the role outright, so a posted form
+  gets the same answer as a missing button. The one supervisory write is
+  cancelling an event for cause, which runs the same `cancelEventRecord` an
+  organiser's cancel does, which is why a cancelled event, its refunds and its
+  door behaviour are identical whoever pressed it.
 
 ## Fake or fraudulent events
 
@@ -829,7 +833,7 @@ role, and the page redirects anyone else home rather than showing a 403.
 
 ## Tests
 
-`npm test` runs 290 tests across 32 files with Vitest. They use a separate SQLite
+`npm test` runs 293 tests across 32 files with Vitest. They use a separate SQLite
 file, `prisma/test.db`, rebuilt from the schema at the start of every run, so a
 test run can never touch `prisma/dev.db` or the seed data.
 

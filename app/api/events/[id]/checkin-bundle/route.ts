@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { buildBundlePayload, signBundle } from "@/lib/checkin-bundle";
-import { findOwnedEvent, isManager } from "@/lib/events";
+import { findOwnedEvent } from "@/lib/events";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/session";
 
@@ -18,9 +18,10 @@ export async function GET(
   if (!user) {
     return NextResponse.json({ error: "Sign in first." }, { status: 401 });
   }
-  if (!isManager(user)) {
+  // An admin oversees the event; the door belongs to its organiser.
+  if (user.role !== "organiser") {
     return NextResponse.json(
-      { error: "Only the event's organiser or an admin can open this door." },
+      { error: "Only the event's organiser can open this door." },
       { status: 403 },
     );
   }

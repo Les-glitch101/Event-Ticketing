@@ -1,4 +1,3 @@
-import { isManager } from "@/lib/events";
 import { searchVenueAddress } from "@/lib/places";
 import { getCurrentUser } from "@/lib/session";
 
@@ -18,7 +17,7 @@ export async function GET(request: Request) {
       { status: 401 },
     );
   }
-  if (!isManager(user)) {
+  if (user.role !== "organiser") {
     return Response.json(
       { addresses: [], error: "Only organisers search for an address." },
       { status: 403 },
