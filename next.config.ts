@@ -60,6 +60,9 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: devOrigins(),
   // The framework header tells a scanner what the server runs; nothing needs it.
   poweredByHeader: false,
+  // Next's development toolbar sits on top of the page and is only useful while
+  // building, so it is turned off; nothing else changes.
+  devIndicators: false,
   async headers() {
     return [
       {
