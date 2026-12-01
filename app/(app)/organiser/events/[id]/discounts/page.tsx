@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { DiscountCodeForm } from "@/components/discount-code-form";
-import { requireManager } from "@/lib/access";
+import { requireOrganiser } from "@/lib/access";
 import {
   createDiscountCodeAction,
   setDiscountActiveAction,
@@ -34,7 +34,7 @@ export default async function DiscountsPage({
   params,
   searchParams,
 }: PageProps) {
-  const user = await requireManager();
+  const user = await requireOrganiser();
   const { id } = await params;
   const { problem } = await searchParams;
 

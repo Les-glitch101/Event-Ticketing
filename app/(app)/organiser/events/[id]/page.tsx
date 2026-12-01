@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { TicketTypeForm } from "@/components/ticket-type-form";
-import { requireManager } from "@/lib/access";
+import { requireOrganiser } from "@/lib/access";
 import {
   addTicketTypeAction,
   cancelEventAction,
@@ -36,7 +36,7 @@ export default async function ManageEventPage({
   params,
   searchParams,
 }: PageProps) {
-  const user = await requireManager();
+  const user = await requireOrganiser();
   const { id } = await params;
   const { problem, warning } = await searchParams;
 

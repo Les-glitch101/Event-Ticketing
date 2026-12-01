@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { requireManager } from "@/lib/access";
+import { requireOrganiser } from "@/lib/access";
 import { parseSastDateTime } from "@/lib/datetime";
 import type { DiscountState } from "@/lib/discount-types";
 import {
@@ -23,7 +23,7 @@ export async function createDiscountCodeAction(
   _previous: DiscountState,
   formData: FormData,
 ): Promise<DiscountState> {
-  const user = await requireManager();
+  const user = await requireOrganiser();
   const eventId = String(formData.get("eventId") ?? "");
   const raw = {
     code: String(formData.get("code") ?? ""),
@@ -69,7 +69,7 @@ export async function createDiscountCodeAction(
 }
 
 export async function setDiscountActiveAction(formData: FormData) {
-  const user = await requireManager();
+  const user = await requireOrganiser();
   const eventId = String(formData.get("eventId") ?? "");
   const codeId = String(formData.get("codeId") ?? "");
   const isActive = String(formData.get("active") ?? "") === "1";

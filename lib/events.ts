@@ -16,6 +16,21 @@ export function isManager(user: Pick<SessionUser, "role">) {
   return user.role === "organiser" || user.role === "admin";
 }
 
+// An admin's side of the system is oversight: accounts, student approvals and
+// the numbers on every event. Everything that changes an event is the
+// organiser's work, so each writer below refuses an admin rather than trusting
+// the page not to show the button.
+function requireOrganiser(user: SessionUser, action = "change an event") {
+  if (user.role === "organiser") {
+    return;
+  }
+  throw new RuleError(
+    user.role === "admin"
+      ? "Admin accounts oversee events; only an organiser can change one."
+      : `Only organisers can ${action}.`,
+  );
+}
+
 // BR-12: every organiser query is scoped by owner inside the where clause, not
 // filtered in a page after loading rows that should never have been read.
 // An admin sees every event, which is what US-23 needs.
@@ -90,9 +105,7 @@ async function findEditableEvent(
 }
 
 export async function createEvent(user: SessionUser, input: EventInput) {
-  if (!isManager(user)) {
-    throw new RuleError("Only organisers can create events.");
-  }
+  requireOrganiser(user, "create events");
 
   // US-04: everything starts as a draft, so a half-written event never reaches
   // the public list.
@@ -107,6 +120,8 @@ export async function updateEvent(
   eventId: string,
   input: EventInput,
 ) {
+  requireOrganiser(user);
+
   // The allocation is summed in the transaction that writes the capacity, so a
   // quantity raised by a second tab cannot land between the read and the write.
   return prisma.$transaction(async (tx) => {
@@ -163,6 +178,8 @@ export async function addTicketType(
   eventId: string,
   input: TicketTypeInput,
 ) {
+  requireOrganiser(user);
+
   try {
     return await prisma.$transaction(async (tx) => {
       const event = await findEditableEvent(
@@ -212,6 +229,8 @@ export async function updateTicketType(
   typeId: string,
   input: TicketTypeInput,
 ) {
+  requireOrganiser(user);
+
   try {
     return await prisma.$transaction(async (tx) => {
       const event = await findEditableEvent(
@@ -280,6 +299,8 @@ export async function removeTicketType(
   eventId: string,
   typeId: string,
 ) {
+  requireOrganiser(user);
+
   // Counted in the deleting transaction: a ticket issued at the same moment
   // must make the delete refuse rather than leave a dangling foreign key.
   return prisma.$transaction(async (tx) => {
@@ -350,8 +371,8 @@ function venueKey(venue: string) {
 }
 
 // ADP: the duplicate-listing check. The organiser is told that another listing
-// exists, not whose it is; an admin, who can already see every event, is told
-// the title.
+// exists, not whose it is. The title form is for a caller that already sees
+// every event, such as the tests.
 export function venueDayWarning(
   event: { id: string; venue: string; startsAt: Date },
   neighbours: VenueNeighbour[],
@@ -403,6 +424,8 @@ async function sameDayEvents(
 }
 
 export async function publishEvent(user: SessionUser, eventId: string) {
+  requireOrganiser(user, "publish an event");
+
   // The seat counts the blockers read are read in the publishing transaction,
   // so a quantity changed by another tab is seen before the status flips.
   return prisma.$transaction(async (tx) => {
@@ -424,11 +447,7 @@ export async function publishEvent(user: SessionUser, eventId: string) {
     // Read in the publishing transaction, so a listing added between the page
     // load and the button is still seen. Returned, never thrown: a warning must
     // not become a blocker.
-    const warning = venueDayWarning(
-      event,
-      await sameDayEvents(event, tx),
-      user.role === "admin",
-    );
+    const warning = venueDayWarning(event, await sameDayEvents(event, tx));
 
     await tx.event.update({
       where: { id: event.id },
@@ -487,6 +506,8 @@ export async function cancelEventRecord(eventId: string) {
 }
 
 export async function cancelEvent(user: SessionUser, eventId: string) {
+  requireOrganiser(user, "cancel an event");
+
   const event = await findOwnedEvent(user, eventId);
   if (!event) {
     throw new RuleError("That event does not exist.");

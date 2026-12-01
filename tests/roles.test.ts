@@ -3,7 +3,13 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { reserveTickets } from "@/lib/booking";
 import { scanTicket } from "@/lib/checkin";
 import { eventDashboard } from "@/lib/dashboard";
-import { createEvent, listMyEvents } from "@/lib/events";
+import {
+  cancelEvent,
+  createEvent,
+  listMyEvents,
+  publishEvent,
+  updateEvent,
+} from "@/lib/events";
 import { listMyTickets } from "@/lib/tickets";
 
 import {
@@ -67,6 +73,49 @@ describe("attendees are kept out of organiser and admin work", () => {
     await makeEvent(organiser, { status: "published" });
 
     expect(await listMyEvents(attendee)).toEqual([]);
+  });
+});
+
+// An admin oversees the accounts and reads every event; running one is the
+// organiser's work. The rule is in the writers, so a form posted by hand gets
+// the same answer as a button that is not on the page.
+describe("an admin oversees events and does not run them", () => {
+  it("cannot create an event", async () => {
+    const admin = await makeUser("admin");
+
+    await expect(createEvent(admin, newEvent)).rejects.toThrow(
+      /Admin accounts oversee events/,
+    );
+    expect(await prisma.event.count()).toBe(0);
+  });
+
+  it("cannot change, publish or cancel an organiser's event", async () => {
+    const organiser = await makeUser("organiser");
+    const admin = await makeUser("admin");
+    const event = await makeEvent(organiser, { status: "draft" });
+
+    await expect(updateEvent(admin, event.id, newEvent)).rejects.toThrow(
+      /Admin accounts oversee events/,
+    );
+    await expect(publishEvent(admin, event.id)).rejects.toThrow(
+      /Admin accounts oversee events/,
+    );
+    await expect(cancelEvent(admin, event.id)).rejects.toThrow(
+      /Admin accounts oversee events/,
+    );
+
+    const after = await prisma.event.findUnique({ where: { id: event.id } });
+    expect(after?.title).toBe(event.title);
+    expect(after?.status).toBe("draft");
+  });
+
+  it("can still read every event's dashboard", async () => {
+    const organiser = await makeUser("organiser");
+    const admin = await makeUser("admin");
+    const event = await makeEvent(organiser, { status: "published" });
+
+    const data = await eventDashboard(admin, event.id);
+    expect(data.event.id).toBe(event.id);
   });
 });
 

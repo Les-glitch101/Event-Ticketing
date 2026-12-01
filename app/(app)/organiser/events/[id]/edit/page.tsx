@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { EventForm } from "@/components/event-form";
-import { requireManager } from "@/lib/access";
+import { requireOrganiser } from "@/lib/access";
 import { updateEventAction } from "@/lib/actions/events";
 import { toLocalInputValue } from "@/lib/datetime";
 import { findOwnedEvent } from "@/lib/events";
@@ -19,7 +19,7 @@ export default async function EditEventPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const user = await requireManager();
+  const user = await requireOrganiser();
   const { id } = await params;
 
   const event = await findOwnedEvent(user, id);

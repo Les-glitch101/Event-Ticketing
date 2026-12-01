@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { DoorClient } from "@/components/door-client";
-import { requireManager } from "@/lib/access";
+import { requireOrganiser } from "@/lib/access";
 import { checkinWindow } from "@/lib/checkin";
 import { formatWhen } from "@/lib/datetime";
 import { findOwnedEvent } from "@/lib/events";
@@ -19,7 +19,7 @@ type PageProps = {
 };
 
 export default async function CheckInPage({ params }: PageProps) {
-  const user = await requireManager();
+  const user = await requireOrganiser();
   const { id } = await params;
 
   const event = await findOwnedEvent(user, id);

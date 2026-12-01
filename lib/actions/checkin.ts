@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { requireManager } from "@/lib/access";
+import { requireOrganiser } from "@/lib/access";
 import { scanTicket } from "@/lib/checkin";
 import type { CheckInState } from "@/lib/checkin-types";
 import { RuleError } from "@/lib/events";
@@ -13,7 +13,7 @@ export async function scanTicketAction(
   _previous: CheckInState,
   formData: FormData,
 ): Promise<CheckInState> {
-  const user = await requireManager();
+  const user = await requireOrganiser();
   const eventId = String(formData.get("eventId") ?? "");
   const code = String(formData.get("code") ?? "");
 

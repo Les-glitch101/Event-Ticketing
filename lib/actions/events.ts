@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 
-import { requireManager } from "@/lib/access";
+import { requireOrganiser } from "@/lib/access";
 import { parseSastDateTime } from "@/lib/datetime";
 import type { EventState, TicketTypeState } from "@/lib/event-types";
 import {
@@ -92,7 +92,7 @@ export async function createEventAction(
   _previous: EventState,
   formData: FormData,
 ): Promise<EventState> {
-  const user = await requireManager();
+  const user = await requireOrganiser();
   const raw = readEventForm(formData);
   const parsed = parseEvent(raw, { requireFutureStart: true });
   if (!parsed.ok) {
@@ -118,7 +118,7 @@ export async function updateEventAction(
   _previous: EventState,
   formData: FormData,
 ): Promise<EventState> {
-  const user = await requireManager();
+  const user = await requireOrganiser();
   const eventId = String(formData.get("eventId") ?? "");
   const raw = readEventForm(formData);
 
@@ -163,7 +163,7 @@ export async function addTicketTypeAction(
   _previous: TicketTypeState,
   formData: FormData,
 ): Promise<TicketTypeState> {
-  const user = await requireManager();
+  const user = await requireOrganiser();
   const eventId = String(formData.get("eventId") ?? "");
   const raw = readTicketTypeForm(formData);
 
@@ -194,7 +194,7 @@ export async function updateTicketTypeAction(
   _previous: TicketTypeState,
   formData: FormData,
 ): Promise<TicketTypeState> {
-  const user = await requireManager();
+  const user = await requireOrganiser();
   const eventId = String(formData.get("eventId") ?? "");
   const typeId = String(formData.get("typeId") ?? "");
   const raw = readTicketTypeForm(formData);
@@ -225,7 +225,7 @@ export async function updateTicketTypeAction(
 // The forms below submit without JavaScript, so a rule refusal comes back as a
 // query string the page renders rather than as a returned state object.
 export async function removeTicketTypeAction(formData: FormData) {
-  const user = await requireManager();
+  const user = await requireOrganiser();
   const eventId = String(formData.get("eventId") ?? "");
   const typeId = String(formData.get("typeId") ?? "");
 
@@ -245,7 +245,7 @@ export async function removeTicketTypeAction(formData: FormData) {
 }
 
 export async function publishEventAction(formData: FormData) {
-  const user = await requireManager();
+  const user = await requireOrganiser();
   const eventId = String(formData.get("eventId") ?? "");
 
   let warning: string | null = null;
@@ -271,7 +271,7 @@ export async function publishEventAction(formData: FormData) {
 }
 
 export async function cancelEventAction(formData: FormData) {
-  const user = await requireManager();
+  const user = await requireOrganiser();
   const eventId = String(formData.get("eventId") ?? "");
 
   try {

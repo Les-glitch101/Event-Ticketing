@@ -87,9 +87,11 @@ export default async function AdminPage({ searchParams }: PageProps) {
           <p className="eyebrow">Admin</p>
           <h1>Accounts and events</h1>
           <p className="lede">
-            Roles are checked in the data layer, so a hidden button is not the
-            rule. Deactivating an account leaves its tickets and scans in place
-            but stops it being accepted as a signed-in user.
+            An admin oversees: accounts, student approvals and the numbers on
+            every event. Organisers run the events themselves. Roles are checked
+            in the data layer, so a hidden button is not the rule. Deactivating
+            an account leaves its tickets and scans in place but stops it being
+            accepted as a signed-in user.
           </p>
         </div>
         <div className="actions">
@@ -207,9 +209,10 @@ export default async function AdminPage({ searchParams }: PageProps) {
       <section className="panel">
         <h2>Every event</h2>
         <p className="hint">
-          Any event, whichever organiser owns it. Cancelling stops sales and
-          check-in and marks the valid tickets cancelled; used tickets keep
-          their check-in record.
+          Any event, whichever organiser owns it. The title opens its dashboard,
+          which is read only here: editing and publishing stay with the
+          organiser. Cancelling stops sales and check-in and marks the valid
+          tickets cancelled; used tickets keep their check-in record.
         </p>
         <div className="table-wrap">
           <table className="data data-cards">
@@ -231,7 +234,9 @@ export default async function AdminPage({ searchParams }: PageProps) {
                 return (
                   <tr key={event.id}>
                     <th scope="row">
-                      <Link href={`/organiser/events/${event.id}`}>
+                      <Link
+                        href={`/organiser/events/${event.id}/dashboard`}
+                      >
                         {event.title}
                       </Link>
                     </th>

@@ -57,11 +57,13 @@ export function SiteNav({ user }: { user: NavUser | null }) {
                 My tickets
               </Link>
             ) : null}
-            {user.role === "organiser" || user.role === "admin" ? (
+            {user.role === "organiser" ? (
               <Link className="btn btn-quiet" href="/organiser">
-                {user.role === "admin" ? "All events" : "My events"}
+                My events
               </Link>
             ) : null}
+            {/* An admin runs the accounts and reads every event; the event
+                screens themselves belong to its organiser. */}
             {user.role === "admin" ? (
               <Link className="btn btn-quiet" href="/admin">
                 Admin

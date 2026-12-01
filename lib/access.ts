@@ -18,12 +18,32 @@ export async function requireSignedIn(): Promise<SessionUser> {
   return user;
 }
 
+// Reading the organiser side. An organiser sees their own events; an admin may
+// read every event's dashboard, but not the screens that change one. Those ask
+// requireOrganiser instead.
 export async function requireManager(): Promise<SessionUser> {
   const user = await getCurrentUser();
   if (!user) {
     redirect("/signin");
   }
   if (!isManager(user)) {
+    redirect("/");
+  }
+  return user;
+}
+
+// Running an event is the organiser's work. An admin account exists to oversee
+// accounts and events, so anything that creates, edits, publishes or cancels
+// asks for this: an admin is sent to the overview, an attendee home.
+export async function requireOrganiser(): Promise<SessionUser> {
+  const user = await getCurrentUser();
+  if (!user) {
+    redirect("/signin");
+  }
+  if (user.role === "admin") {
+    redirect("/admin");
+  }
+  if (user.role !== "organiser") {
     redirect("/");
   }
   return user;

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { EventForm } from "@/components/event-form";
-import { requireManager } from "@/lib/access";
+import { requireOrganiser } from "@/lib/access";
 import { savedBankAccount } from "@/lib/bank-accounts";
 import { createEventAction } from "@/lib/actions/events";
 
@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 };
 
 export default async function NewEventPage() {
-  const user = await requireManager();
+  const user = await requireOrganiser();
   const payout = await savedBankAccount(user.id);
 
   return (

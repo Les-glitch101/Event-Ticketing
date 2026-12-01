@@ -248,27 +248,27 @@ describe("organiser ownership (BR-12)", () => {
     expect(await countTypes(event.id)).toBe(0);
   });
 
-  it("lets an admin see and edit any event", async () => {
+  it("lets an admin see any event but not change it", async () => {
     const owner = await makeUser("organiser");
     const admin = await makeUser("admin");
     const event = await makeEvent(owner, { capacity: 10 });
 
     expect(await findOwnedEvent(admin, event.id)).not.toBeNull();
 
-    await updateEvent(admin, event.id, {
-      title: "Renamed by the admin",
-      venue: event.venue,
-      location: "12 Jollof Street, Braamfontein",
-      description: null,
-      startsAt: event.startsAt,
-      endsAt: event.endsAt,
-      capacity: event.capacity,
-    });
+    await expect(
+      updateEvent(admin, event.id, {
+        title: "Renamed by the admin",
+        venue: event.venue,
+        location: "12 Jollof Street, Braamfontein",
+        description: null,
+        startsAt: event.startsAt,
+        endsAt: event.endsAt,
+        capacity: event.capacity,
+      }),
+    ).rejects.toThrow(/Admin accounts oversee events/);
 
     const after = await findOwnedEvent(admin, event.id);
-    expect(after?.title).toBe("Renamed by the admin");
-    expect(after?.location).toBe("12 Jollof Street, Braamfontein");
-    expect(after?.location).toBe("12 Jollof Street, Braamfontein");
+    expect(after?.title).toBe(event.title);
   });
 });
 
@@ -388,24 +388,18 @@ describe("publishing (US-05)", () => {
     expect(after?.status).toBe("published");
   });
 
-  it("names the other event when an admin publishes", async () => {
+  it("refuses an admin, because publishing belongs to the organiser", async () => {
     const admin = await makeUser("admin");
     const organiser = await makeUser("organiser");
-
-    const existing = await makeEvent(organiser, {
-      title: "Soweto Derby",
-      venue: "Coca-Cola Park",
-      startsAt: sastSlot(7, 19),
-    });
-    const event = await makeEvent(organiser, {
-      venue: "Coca-Cola Park",
-      startsAt: sastSlot(7, 15),
-    });
+    const event = await makeEvent(organiser, { venue: "Coca-Cola Park" });
     await makeType(event.id, { quantity: 5 });
 
-    const result = await publishEvent(admin, event.id);
+    await expect(publishEvent(admin, event.id)).rejects.toThrow(
+      /Admin accounts oversee events/,
+    );
 
-    expect(result.warning).toContain(`"${existing.title}"`);
+    const after = await findOwnedEvent(organiser, event.id);
+    expect(after?.status).toBe("draft");
   });
 
   it("stays quiet for another venue, another day, or a cancelled event", async () => {

@@ -79,8 +79,16 @@ export default async function DashboardPage({ params }: PageProps) {
   return (
     <main className="page">
       <p className="crumb">
-        <Link href={`/organiser/events/${event.id}`}>
-          &larr; {event.title}
+        <Link
+          href={
+            user.role === "admin" ? "/admin" : `/organiser/events/${event.id}`
+          }
+        >
+          {user.role === "admin" ? (
+            <>&larr; All events</>
+          ) : (
+            <>&larr; {event.title}</>
+          )}
         </Link>
       </p>
 
@@ -267,19 +275,26 @@ export default async function DashboardPage({ params }: PageProps) {
         )}
       </section>
 
-      <div className="actions">
-        {event.status === "published" ? (
-          <Link className="btn" href={`/organiser/events/${event.id}/checkin`}>
-            Check-in
+      {/* Running the event is the organiser's work; an admin reads the numbers
+          and changes nothing here. */}
+      {user.role === "admin" ? null : (
+        <div className="actions">
+          {event.status === "published" ? (
+            <Link
+              className="btn"
+              href={`/organiser/events/${event.id}/checkin`}
+            >
+              Check-in
+            </Link>
+          ) : null}
+          <Link
+            className="btn btn-quiet"
+            href={`/organiser/events/${event.id}`}
+          >
+            Manage event
           </Link>
-        ) : null}
-        <Link
-          className="btn btn-quiet"
-          href={`/organiser/events/${event.id}`}
-        >
-          Manage event
-        </Link>
-      </div>
+        </div>
+      )}
     </main>
   );
 }

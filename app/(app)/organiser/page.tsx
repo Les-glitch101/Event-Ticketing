@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { requireManager } from "@/lib/access";
+import { requireOrganiser } from "@/lib/access";
 import { formatWhen } from "@/lib/datetime";
 import { listMyEvents } from "@/lib/events";
 import { prisma } from "@/lib/prisma";
@@ -21,10 +21,8 @@ const STATUS_LABEL: Record<string, string> = {
 type EventRow = Awaited<ReturnType<typeof listMyEvents>>[number];
 
 export default async function OrganiserPage() {
-  const user = await requireManager();
+  const user = await requireOrganiser();
   const events = await listMyEvents(user);
-  // An admin reaches every event, so the same page must not call that "my".
-  const admin = user.role === "admin";
   // An event is past once it has ended, not once it starts: the last hour of a
   // running event is still something to run, and its door may still be open.
   const now = new Date();
@@ -103,12 +101,11 @@ export default async function OrganiserPage() {
     <main className="page">
       <div className="panel-head">
         <div>
-          <p className="eyebrow">{admin ? "Admin" : "Organiser"}</p>
-          <h1>{admin ? "All events" : "My events"}</h1>
+          <p className="eyebrow">Organiser</p>
+          <h1>My events</h1>
           <p className="lede">
-            {admin
-              ? "Every event, whichever organiser owns it, because an admin reaches them all. The admin screen is where accounts and roles are managed."
-              : "A draft stays invisible to attendees. Only your own events appear here, enforced in the queries rather than hidden on the page."}
+            A draft stays invisible to attendees. Only your own events appear
+            here, enforced in the queries rather than hidden on the page.
           </p>
         </div>
         <div className="actions">
