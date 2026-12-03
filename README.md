@@ -216,6 +216,13 @@ that never arrived. Add these to
 | `SENDGRID_API_KEY`| API key with the Mail Send permission               |
 | `EMAIL_FROM`      | A sender address verified in SendGrid               |
 | `EMAIL_FROM_NAME` | Optional display name, for example Event Ticketing  |
+| `EMAIL_REDIRECT_TO`| Development only: send every message to this address |
+
+For testing with the seeded accounts, set `EMAIL_REDIRECT_TO` to your own
+address. Every code, ticket and receipt then goes there instead of to the
+account's own address, with `[was <recipient>]` in front of the subject so you
+can still tell whose message it is. It is ignored when `NODE_ENV` is
+production, so a deployed copy cannot send real mail to the wrong inbox.
 
 With no key in development, the message prints as `[email preview] ...` in the
 server terminal and the verify page shows the code in a panel marked

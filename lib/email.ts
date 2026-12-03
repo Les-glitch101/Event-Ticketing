@@ -34,12 +34,30 @@ function sendGridConfig() {
   return { key, from, fromName: process.env.EMAIL_FROM_NAME };
 }
 
+// A testing shortcut for the demo accounts: one inbox instead of five. The real
+// recipient stays in the subject line, so the tester can still tell whose code
+// or ticket a message carries. Ignored in production, where it would deliver
+// somebody else's mail to the wrong person.
+function redirectAddress() {
+  const address = process.env.EMAIL_REDIRECT_TO?.trim();
+  if (!address || process.env.NODE_ENV === "production") {
+    return null;
+  }
+  return address;
+}
+
 export function emailPreviewMode() {
   return process.env.NODE_ENV !== "production" && sendGridConfig() === null;
 }
 
 export async function sendEmail(input: EmailInput): Promise<SendResult> {
   const config = sendGridConfig();
+  const redirect = redirectAddress();
+  const to = redirect ?? input.to;
+  const subject =
+    redirect && redirect.toLowerCase() !== input.to.toLowerCase()
+      ? `[was ${input.to}] ${input.subject}`
+      : input.subject;
 
   if (!config) {
     if (process.env.NODE_ENV === "production") {
@@ -50,8 +68,9 @@ export async function sendEmail(input: EmailInput): Promise<SendResult> {
     const attached = input.attachments?.length
       ? `\n[attachments: ${input.attachments.map((file) => file.filename).join(", ")}]`
       : "";
+    const forwarded = redirect ? ` (redirected from ${input.to})` : "";
     console.log(
-      `[email preview] to ${input.to}: ${input.subject}\n${input.text}${attached}`,
+      `[email preview] to ${to}${forwarded}: ${subject}\n${input.text}${attached}`,
     );
     return { delivered: false, preview: true };
   }
@@ -66,12 +85,12 @@ export async function sendEmail(input: EmailInput): Promise<SendResult> {
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      personalizations: [{ to: [{ email: input.to }] }],
+      personalizations: [{ to: [{ email: to }] }],
       from: {
         email: config.from,
         ...(config.fromName ? { name: config.fromName } : {}),
       },
-      subject: input.subject,
+      subject,
       content: [
         { type: "text/plain", value: input.text },
         ...(input.html ? [{ type: "text/html", value: input.html }] : []),
