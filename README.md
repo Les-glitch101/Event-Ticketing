@@ -433,18 +433,12 @@ leaked, and the scoping happens in the query rather than on the page.
 
 The rules behind those screens live in `lib/events.ts`, not in the pages:
 
-- The location is required, and the New event form offers **Find address from
-venue**, which looks the venue up through OpenStreetMap's Nominatim service and
-fills the field in. A venue name is not an address: the search asks for the name
-with the country spelled out, then the name as typed, then without the
-institution or suburb it leads with, and scores what comes back. A hall beats a
-station of the same name, and a result that shares no word with the venue is
-dropped rather than filled in. When more than one real place matches, the form
-offers each address as a button instead of guessing. The result is an ordinary
-input the organiser can edit or replace, and a venue the service does not know
-leaves it to be typed. The requirement is enforced in the form, in the event
-rules and in the database column, which is `NOT NULL`; events saved before it was
-required were given their venue name as the address by the migration.
+- The location is required and is typed by the organiser: street address and
+suburb, so people know exactly which door to use. There is no lookup service, so
+nothing can fill the field in with the wrong place. The requirement is enforced
+in the form, in the event rules and in the database column, which is `NOT NULL`;
+events saved before it was required were given their venue name as the address by
+the migration.
 - A ticket type's quantity is checked against the seats still unallocated, so
 the types can never add up to more than the capacity (BR-02). Every read that
 decides the rule sits in the same transaction as the write, including the
@@ -833,7 +827,7 @@ role, and the page redirects anyone else home rather than showing a 403.
 
 ## Tests
 
-`npm test` runs 293 tests across 32 files with Vitest. They use a separate SQLite
+`npm test` runs 279 tests across 31 files with Vitest. They use a separate SQLite
 file, `prisma/test.db`, rebuilt from the schema at the start of every run, so a
 test run can never touch `prisma/dev.db` or the seed data.
 

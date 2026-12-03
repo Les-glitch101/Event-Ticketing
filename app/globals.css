@@ -463,23 +463,6 @@ code {
   font-size: 0.82rem;
 }
 
-/* The address lookup can find more than one real place under the same name, so
-   each candidate is a button that fills the field. */
-.address-options {
-  display: grid;
-  gap: 0.35rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.address-options .btn {
-  width: 100%;
-  height: auto;
-  white-space: normal;
-  text-align: left;
-}
-
 /* The eye sits inside the input's right edge, so the person can check what
    they typed without losing their place in the form. */
 .password-field {
