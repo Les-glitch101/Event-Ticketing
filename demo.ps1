@@ -33,7 +33,7 @@ Write-Output ""
 Write-Output "Starting the tunnel..."
 
 $tunnel = Start-Process -FilePath "npx.cmd" `
-  -ArgumentList "cloudflared", "tunnel", "--url", "http://localhost:$port", "--no-autoupdate" `
+  -ArgumentList "-y", "cloudflared", "tunnel", "--url", "http://localhost:$port", "--no-autoupdate"
   -RedirectStandardOutput $stdout -RedirectStandardError $stderr `
   -WindowStyle Hidden -PassThru
 
