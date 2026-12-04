@@ -22,8 +22,9 @@ in. Student-priced ticket types can additionally require a student card photo
 and a confirmed student email that an admin approves before payment. Banking
 details are simulated too: a checkout debits an attendee's verified account,
 and an event's takings are released to the organiser's verified account when
-sales close at the start time. What remains is the demo video and the live
-presentation. The technical report
+sales close at the start time. What remains is the recorded presentation: a
+live demo followed by a walkthrough of the code, from
+`docs/06-demo-video-script.md`. The technical report
 (deliverable 5) and the manual test table (deliverable 6) are in `docs/`, and the
 plan is in `docs/` as both the `.docx` and a `.pdf` exported from it.
 
@@ -1048,6 +1049,7 @@ each one. In short:
 | `docs/Mokone_20240514_Project7_SelectionForm.pdf`  | The same form exported to PDF     |
 | `docs/Mokone_20240514_Project7_ProjectPlan.docx`   | Deliverable 2, project plan       |
 | `docs/Mokone_20240514_Project7_ProjectPlan.pdf`    | Deliverable 2, the plan as submitted; exported from that `.docx` |
-| `docs/Mokone_20240514_Project7_LogbookWeek1.docx`  | Week 1 logbook wording            |
+| `docs/Mokone_20240514_Project7_Logbook.docx`      | The logbook daily log, one row per week at 40 hours |
+| `docs/Mokone_20240514_Project7_LogbookWeek1.docx`  | Weekly logbook wording from week 1, kept as worked example |
 | `docs/Mokone_20240514_Project7_TechnicalReport.docx` | Deliverable 5, technical report  |
 | `docs/Mokone_20240514_Project7_TestEvidence.docx`  | Deliverable 6, manual test table and automated summary |
