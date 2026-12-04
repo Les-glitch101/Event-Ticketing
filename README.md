@@ -252,8 +252,9 @@ Each event can carry discount codes at
 `/organiser/events/<id>/discounts`, linked from the event's manage page. Codes
 are stored uppercase and are unique per event, so `student20` and `STUDENT20`
 are the same code. A code is either a percentage from 1 to 100 or a rand amount,
-with an optional use limit and an optional expiry in Johannesburg time, and it
-can be switched off without deleting it. The list shows active, off, expired
+with an optional limit on how many bookings may use it (the form labels it
+**Maximum bookings**) and an optional expiry in Johannesburg time, and it can be
+switched off without deleting it. The list shows active, off, expired
 and used-up states from those values.
 
 Checkout takes an optional code at reservation. It is checked against that event
@@ -834,7 +835,7 @@ role, and the page redirects anyone else home rather than showing a 403.
 
 ## Tests
 
-`npm test` runs 279 tests across 31 files with Vitest. They use a separate SQLite
+`npm test` runs 280 tests across 31 files with Vitest. They use a separate SQLite
 file, `prisma/test.db`, rebuilt from the schema at the start of every run, so a
 test run can never touch `prisma/dev.db` or the seed data.
 

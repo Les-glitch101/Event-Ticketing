@@ -272,6 +272,43 @@ describe("discount codes at checkout", () => {
     expect(await countTickets(event.id)).toBe(0);
   });
 
+  it("counts six seats under a five-use code as one booking", async () => {
+    const attendee = await makeUser("attendee");
+    const { event } = await onSaleEvent(20);
+    const type = await makeType(event.id, { quantity: 20, priceCents: 10_000 });
+    const code = await codeFor(event.id, { code: "BUNDLE", maxUses: 5 });
+
+    const tickets = await bookAndPay(attendee, event.id, type.id, 6, "BUNDLE");
+
+    expect(tickets).toHaveLength(6);
+    const rows = await prisma.ticket.findMany({ where: { eventId: event.id } });
+    expect(rows.every((row) => row.discountCodeId === code.id)).toBe(true);
+
+    const stored = await prisma.discountCode.findUnique({
+      where: { id: code.id },
+      select: { usedCount: true },
+    });
+    // Six seats in one checkout spend one of the five uses, not six, so the
+    // bundle is inside the limit even though it is bigger than the limit.
+    expect(stored?.usedCount).toBe(1);
+
+    // The other four uses still work, and the booking after them is refused.
+    for (let booking = 0; booking < 4; booking += 1) {
+      await bookAndPay(attendee, event.id, type.id, 1, "BUNDLE");
+    }
+    expect(
+      await prisma.discountCode.findUnique({
+        where: { id: code.id },
+        select: { usedCount: true },
+      }),
+    ).toEqual({ usedCount: 5 });
+
+    await expect(
+      bookAndPay(attendee, event.id, type.id, 1, "BUNDLE"),
+    ).rejects.toThrow(/used up/);
+    expect(await countTickets(event.id)).toBe(10);
+  });
+
   it("lets a limited code be spent only once", async () => {
     const attendee = await makeUser("attendee");
     const { event } = await onSaleEvent();

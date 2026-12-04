@@ -58,7 +58,8 @@ export default async function DiscountsPage({
       <p className="lede">
         Codes for {event.title}. They are stored against this event and can be
         switched off at any time. An attendee types one on the booking form, and
-        it comes off every seat in that booking.
+        it comes off every seat in that booking. A booking counts as one use of a
+        limited code, however many seats it has.
       </p>
 
       {problem ? (
@@ -96,7 +97,7 @@ export default async function DiscountsPage({
                 <tr>
                   <th>Code</th>
                   <th className="num">Discount</th>
-                  <th className="num">Uses</th>
+                  <th className="num">Bookings</th>
                   <th>Expires</th>
                   <th>Status</th>
                   <th></th>

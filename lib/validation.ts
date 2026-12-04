@@ -200,7 +200,7 @@ export const discountCodeSchema = z
         ctx.addIssue({
           code: "custom",
           path: ["maxUses"],
-          message: "Use a whole number of uses, or leave it blank.",
+          message: "Use a whole number of bookings, or leave it blank.",
         });
       }
     }

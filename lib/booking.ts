@@ -518,8 +518,10 @@ async function payOnce(
       }
       assertDiscountUsable(record, record.code);
 
-      // The guarded update is what stops two checkouts spending the last use
-      // of a limited code at the same moment.
+      // One paid booking is one use, whatever its seat count: a group booking
+      // takes a single use, which is the limit the organiser screen sets. The
+      // guarded update is what stops two checkouts spending the last use of a
+      // limited code at the same moment.
       const claimed = await tx.discountCode.updateMany({
         where: {
           id: record.id,

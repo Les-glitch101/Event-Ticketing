@@ -86,7 +86,7 @@ export function DiscountCodeForm({ action, eventId }: Props) {
         </div>
 
         <div className="field">
-          <label htmlFor="discount-max-uses">Maximum uses</label>
+          <label htmlFor="discount-max-uses">Maximum bookings</label>
           <input
             id="discount-max-uses"
             name="maxUses"
@@ -96,8 +96,12 @@ export function DiscountCodeForm({ action, eventId }: Props) {
             inputMode="numeric"
             defaultValue={values.maxUses ?? ""}
             placeholder="Unlimited"
+            aria-describedby="discount-max-uses-hint"
             aria-invalid={state.fieldErrors?.maxUses ? true : undefined}
           />
+          <p className="hint" id="discount-max-uses-hint">
+            One paid booking counts as one use, however many seats it buys.
+          </p>
           {state.fieldErrors?.maxUses ? (
             <p className="field-error">{state.fieldErrors.maxUses}</p>
           ) : null}
