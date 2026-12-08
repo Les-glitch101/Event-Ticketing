@@ -956,8 +956,8 @@ banking details. The entity relationship diagram
 and the reasoning behind each constraint are in the project plan
 (`docs/Mokone_20240514_Project7_ProjectPlan.docx`, section "Database design").
 The plan describes the original five-table design; the implemented schema adds
-discounts, payments, refunds and the four one-time-code tables listed above, and
-the technical report documents the full twelve-table version.
+discounts, payments, refunds, bank accounts and the five one-time-code tables
+listed above, and the technical report documents the full fourteen-table version.
 
 Three things worth knowing before reading the schema:
 
